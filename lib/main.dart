@@ -17,6 +17,7 @@ import 'app.dart';
 import 'core/l10n/app_strings.dart';
 import 'core/services/app_check_config.dart';
 import 'core/services/notification_service.dart';
+import 'core/utils/device_timezone.dart';
 import 'core/services/web_update/web_update_checker.dart';
 import 'firebase_options.dart';
 
@@ -98,7 +99,7 @@ Future<void> main() async {
   });
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   tzdata.initializeTimeZones();
-  tz.setLocalLocation(tz.getLocation('Asia/Tokyo'));
+  tz.setLocalLocation(deviceLocation());
 
   Future<void> initFirebase() async {
     try {

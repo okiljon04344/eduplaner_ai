@@ -332,3 +332,13 @@ test('test account: a Gmail tester reads the school, enrols, and is denied staff
   assert.equal(await getAs('school_staff/tokyo.ac.jp', tester), 403);
   assert.equal(await getAs('schools/tokyo.ac.jp', outsiderToken), 403);
 });
+
+test('email case and verification: mixed-case school email works, unverified tester reads nothing', async () => {
+  const mixed = unsignedJwt({ uid: 'mix_uid', email: 'Student2@Tokyo.AC.jp' });
+  assert.equal(await getAs('schools/tokyo.ac.jp', mixed), 200);
+  const mixedTester = unsignedJwt({ uid: 'tester_uid', email: 'Tester@Gmail.com' });
+  assert.equal(await getAs('schools/tokyo.ac.jp', mixedTester), 200);
+  const unverified = unsignedJwt({ uid: 'fake_uid', email: 'tester@gmail.com', emailVerified: false });
+  assert.equal(await getAs('school_testers/tester@gmail.com', unverified), 403);
+  assert.equal(await getAs('schools/tokyo.ac.jp', unverified), 403);
+});

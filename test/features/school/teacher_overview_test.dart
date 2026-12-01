@@ -30,10 +30,15 @@ void main() {
       status: SchoolSlotStatus.normal,
     );
 
-    test('returns true when slot.teacher contains teacher name', () {
-      expect(isSlotMine(slot1, '鈴木'), isTrue);
+    test('returns true when slot.teacher names the teacher', () {
       expect(isSlotMine(slot1, '鈴木 一郎'), isTrue);
+      expect(isSlotMine(slot1, '鈴木一郎'), isTrue);
       expect(isSlotMine(slotCoTeaching, '鈴木'), isTrue);
+    });
+
+    test('returns false for a different teacher who shares part of the name', () {
+      expect(isSlotMine(slot1, '鈴木'), isFalse);
+      expect(isSlotMine(slot1, '木 一'), isFalse);
     });
 
     test('returns false when slot.teacher does not contain teacher name', () {

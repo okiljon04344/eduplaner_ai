@@ -158,7 +158,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     final themeMode = ref.watch(themeProvider);
-    final initials = (user?.name.isNotEmpty ?? false) ? user!.name.substring(0, 1) : 'U';
+    final initials = (user?.name.isNotEmpty ?? false) ? user!.name.characters.first : 'U';
 
     return Scaffold(
       backgroundColor: AppColors.background,

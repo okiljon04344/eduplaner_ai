@@ -36,8 +36,7 @@ class TeacherLesson {
 }
 
 bool isSlotMine(SchoolSlot slot, String teacherName) {
-  if (teacherName.isEmpty) return false;
-  return slot.teacher.contains(teacherName);
+  return cellNamesTeacher(slot.teacher, teacherName);
 }
 
 DateTime nextSchoolDay(DateTime date) {

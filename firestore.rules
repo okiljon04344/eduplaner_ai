@@ -39,7 +39,7 @@ service cloud.firestore {
     /// Returns true when the caller's *verified* email belongs to domain [d].
     function inDomain(d) {
       return isAuth() && request.auth.token.email_verified == true
-        && (request.auth.token.email.split('@')[request.auth.token.email.split('@').size() - 1] == d
+        && (request.auth.token.email.lower().split('@')[request.auth.token.email.split('@').size() - 1] == d
             || isTester(d));
     }
 
@@ -47,8 +47,8 @@ service cloud.firestore {
     /// student of [d] (setSchoolTester writes school_testers/{email}).
     function isTester(d) {
       return isAuth() && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/school_testers/$(request.auth.token.email))
-        && get(/databases/$(database)/documents/school_testers/$(request.auth.token.email)).data.domain == d;
+        && exists(/databases/$(database)/documents/school_testers/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/school_testers/$(request.auth.token.email.lower())).data.domain == d;
     }
 
     /// 休講/変更 note: absent, null, or a string of at most 200 chars.
@@ -187,7 +187,8 @@ service cloud.firestore {
     // only by the publishSchoolOverride Cloud Function.
     // Test-account mapping: each account may read only its own entry.
     match /school_testers/{email} {
-      allow get: if isAuth() && request.auth.token.email == email;
+      allow get: if isAuth() && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == email;
     }
     // Admin-only school data (pilot tester emails). Written only by Cloud
     // Functions; kept apart from schools/{domain}, which every student reads.

@@ -450,6 +450,14 @@ test('canEditSlot: admin, homeroom, or the named lesson teacher only', () => {
   assert.ok(!canEditSlot(school, 'u2', 'suzuki@school.example.jp', { ...OV, course: '観光' }, eng, day));
   assert.ok(!canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, { ...eng, teacher: '佐藤' }, day));
   assert.ok(!canEditSlot(school, 'u3', 'noname@school.example.jp', OV, eng, day));
+  // The whole name must match: 田中 is not 小田中 or 田中花子, but is one of 佐藤・田中先生.
+  const tanaka = (teacher) => canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, { ...eng, teacher }, day);
+  assert.ok(!tanaka('小田中'));
+  assert.ok(!tanaka('田中花子【102】'));
+  assert.ok(tanaka('佐藤・田中先生'));
+  assert.ok(tanaka('田 中（102）'));
+  assert.ok(!canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, null, [{ teacher: '小田中' }]));
+  assert.ok(canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, null, [{ teacher: '佐藤' }, { teacher: '田中' }]));
   assert.ok(!canEditSlot(school, 'u4', 'other@school.example.jp', OV, eng, day), 'no profile');
   // Empty slot (補講): anyone teaching the class that day.
   assert.ok(canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, null, day));
