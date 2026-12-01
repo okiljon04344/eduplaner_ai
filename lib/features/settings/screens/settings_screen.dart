@@ -1,3 +1,4 @@
+import '../../../core/constants/legal_urls.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -112,6 +113,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
       classes: ref.read(timetableStreamProvider).valueOrNull ?? const [],
       assignments: ref.read(assignmentsStreamProvider).valueOrNull ?? const [],
     );
+    // The school reminder sync reads the enabled flag when it is built; without
+    // this, lesson reminders stayed off until the next app start.
+    // UZ: Maktab eslatmalari sinxronizatsiyasi yoqilgan bayroqni qurilayotganda o'qiydi;
+    // busiz dars eslatmalari ilova keyingi ishga tushguncha o'chiq qolardi.
+    ref.invalidate(schoolReminderSyncProvider);
     if (!mounted) return;
     setState(() => _notificationsEnabled = enabled);
   }
@@ -415,7 +421,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                             iconColor: AppColors.textMuted,
                             title: AppStrings.t('set_privacy'),
                             trailing: Icon(Icons.open_in_new, size: 16, color: AppColors.textMuted),
-                            onTap: () => launchUrl(Uri.parse('https://okiljon04344.github.io/eduplaner_ai/privacy-policy.html')),
+                            onTap: () => launchUrl(Uri.parse(kPrivacyPolicyUrl)),
                           ),
                           Divider(height: 1, color: AppColors.dividerSubtle),
                           _SettingsRow(
@@ -423,7 +429,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                             iconColor: AppColors.textMuted,
                             title: AppStrings.t('set_terms'),
                             trailing: Icon(Icons.open_in_new, size: 16, color: AppColors.textMuted),
-                            onTap: () => launchUrl(Uri.parse('https://okiljon04344.github.io/eduplaner_ai/terms-of-service.html')),
+                            onTap: () => launchUrl(Uri.parse(kTermsOfServiceUrl)),
                           ),
                         ],
                       ),
