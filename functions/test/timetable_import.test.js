@@ -216,6 +216,8 @@ function setupHarness() {
 }
 
 function seedSchool(overrides = {}) {
+  // A fresh pre-split school: loadSchool moves its staff fields on first use.
+  store.delete('school_staff/tokyo.ac.jp');
   store.set('schools/tokyo.ac.jp', {
     name: '東京学校',
     admins: ['admin_uid'],

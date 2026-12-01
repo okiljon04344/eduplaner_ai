@@ -194,7 +194,16 @@ service cloud.firestore {
     match /school_admin/{domain} {
       allow get: if isAuth() && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/schools/$(domain))
-        && request.auth.uid in get(/databases/$(database)/documents/schools/$(domain)).data.get('admins', []);
+        && request.auth.uid in staffOf(domain).get('admins', []);
+    }
+    // Staff-only half of a school: teacher emails and profiles, admin uids,
+    // the Drive file link. Written only by Cloud Functions. Students of the
+    // school read schools/{domain}, which must hold nothing personal.
+    // UZ: Maktabning faqat xodimlar uchun yarmi: o'qituvchi emaillari va profillari, admin
+    // uid'lari, Drive fayl havolasi. Faqat Cloud Functions yozadi. Maktab talabalari
+    // schools/{domain} ni o'qiydi, unda shaxsiy hech narsa bo'lmasligi kerak.
+    match /school_staff/{domain} {
+      allow get: if isSchoolTeacher(domain);
     }
     match /school_overrides/{dayId} {
       allow get: if inDomain(dayId.split('_')[0]);
@@ -206,13 +215,31 @@ service cloud.firestore {
       allow read: if inDomain(resource.data.domain);
     }
 
-    /// Registered teacher or admin of school [d] (schools.teachers holds
-    /// lowercase emails, schools.admins holds uids).
+    /// Registered teacher or admin of school [d] (staffOf(d).teachers holds
+    /// lowercase emails, staffOf(d).admins holds uids).
+    ///
+    /// UZ: [d] maktabining ro'yxatdan o'tgan o'qituvchisi yoki admini (staffOf(d).teachers
+    /// kichik harfli emaillarni, staffOf(d).admins uid'larni saqlaydi).
     function isSchoolTeacher(d) {
       return isAuth() && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/schools/$(d))
-        && (request.auth.uid in get(/databases/$(database)/documents/schools/$(d)).data.get('admins', [])
-            || request.auth.token.email.lower() in get(/databases/$(database)/documents/schools/$(d)).data.get('teachers', []));
+        && (request.auth.uid in staffOf(d).get('admins', [])
+            || request.auth.token.email.lower() in staffOf(d).get('teachers', []));
+    }
+
+    /// Where school [d]'s admins and teachers are listed: school_staff/{d}.
+    /// A school the server has not migrated yet still lists them in
+    /// schools/{d}; loadSchool (functions/school/staff.js) moves them on its
+    /// first call, after which that fallback finds nothing.
+    ///
+    /// UZ: [d] maktabining admin va o'qituvchilari ro'yxati turgan joy: school_staff/{d}.
+    /// Server hali ko'chirmagan maktabda ular schools/{d} da turadi; loadSchool
+    /// (functions/school/staff.js) birinchi chaqiruvda ularni ko'chiradi, shundan so'ng
+    /// bu zaxira yo'l hech narsa topmaydi.
+    function staffOf(d) {
+      return exists(/databases/$(database)/documents/school_staff/$(d))
+        ? get(/databases/$(database)/documents/school_staff/$(d)).data
+        : get(/databases/$(database)/documents/schools/$(d)).data;
     }
 
     // 既読 receipts: one doc per (target, student), id {domain}_{target}_{uid}

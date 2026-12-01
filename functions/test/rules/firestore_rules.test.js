@@ -286,3 +286,49 @@ test('ai_chats messages: app payload passes, unknown fields do not', async () =>
   assert.equal((await write('ai_chats/own3/messages/m2', t, { ...msg, junk: BIG })).status, 403);
   assert.equal((await write('ai_chats/own3/messages/m3', t, { ...msg, role: BIG })).status, 403);
 });
+
+// --- school_staff: teacher emails, profiles, admin uids, Drive file link ---
+const staffDoc = {
+  admins: { arrayValue: { values: [{ stringValue: 'adm_uid' }] } },
+  teachers: { arrayValue: { values: [{ stringValue: 'teacher@tokyo.ac.jp' }] } },
+};
+const getAs = (path, token) => fsRequest('GET', path, { token }).then((r) => r.status);
+
+test('school staff: a school not migrated yet still resolves roles from schools/{domain}', async () => {
+  await seedDoc('school_admin/tokyo.ac.jp', { testers: { arrayValue: { values: [] } } });
+  assert.equal(await getAs('school_admin/tokyo.ac.jp', adminToken), 200);
+  assert.equal(await getAs('school_admin/tokyo.ac.jp', teacherToken), 403);
+});
+
+test('school staff: after the split only teachers and admins read school_staff', async () => {
+  await seedDoc('school_staff/tokyo.ac.jp', staffDoc);
+  // What loadSchool leaves behind: no staff fields in the student-readable doc.
+  await seedDoc('schools/tokyo.ac.jp?updateMask.fieldPaths=admins&updateMask.fieldPaths=teachers', {});
+
+  assert.equal(await getAs('school_staff/tokyo.ac.jp', adminToken), 200);
+  assert.equal(await getAs('school_staff/tokyo.ac.jp', teacherToken), 200);
+  assert.equal(await getAs('school_staff/tokyo.ac.jp', studentToken), 403);
+  assert.equal(await getAs('school_staff/tokyo.ac.jp', outsiderToken), 403);
+  assert.equal(await getAs('school_admin/tokyo.ac.jp', adminToken), 200);
+  assert.equal(await getAs('school_admin/tokyo.ac.jp', studentToken), 403);
+
+  const school = await fsRequest('GET', 'schools/tokyo.ac.jp', { token: studentToken });
+  assert.equal(school.status, 200);
+  assert.deepEqual(Object.keys(school.json.fields).sort(), ['courses', 'name', 'policy']);
+
+  for (const token of [studentToken, teacherToken, adminToken]) {
+    assert.equal((await fsRequest('PATCH', 'school_staff/tokyo.ac.jp', { token, body: { fields: staffDoc } })).status, 403);
+  }
+});
+
+// --- Pilot test accounts (setSchoolTester) keep working as students of the school ---
+test('test account: a Gmail tester reads the school, enrols, and is denied staff data', async () => {
+  const tester = unsignedJwt({ uid: 'tester_uid', email: 'tester@gmail.com' });
+  await seedDoc('school_testers/tester@gmail.com', { domain: { stringValue: 'tokyo.ac.jp' } });
+  assert.equal(await getAs('schools/tokyo.ac.jp', tester), 200);
+  assert.equal(await getAs('school_testers/tester@gmail.com', tester), 200);
+  assert.equal((await write('users/tester_uid', tester,
+    { ...userDoc, email: 'tester@gmail.com', schoolDomain: 'tokyo.ac.jp' })).status, 200);
+  assert.equal(await getAs('school_staff/tokyo.ac.jp', tester), 403);
+  assert.equal(await getAs('schools/tokyo.ac.jp', outsiderToken), 403);
+});

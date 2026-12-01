@@ -4,6 +4,7 @@ import { slotsHash, diffDays, describeChange, buildClassMessage } from './diff.j
 import { reconcileOverrides } from './overrides.js';
 import { groupByLang, pt, recipientOf } from './push_i18n.js';
 import { validateXlsxZip } from './timetable_import.js';
+import { loadSchool, staffRef } from './staff.js';
 
 const BATCH_MAX = 450;
 const FEED_MAX = 30;
@@ -99,18 +100,20 @@ export function assertLinkAllowed({ callerEmail, callerVerified, tokenEmail, hd,
 // ponytail: scans all schools; query by admins array-contains if there are ever many.
 // UZ: ponytail: barcha maktablarni ko'rib chiqadi (scan); agar ko'p bo'lsa, admins array-contains orqali so'rov yuboring.
 export async function releaseSchoolAdmin(db, uid, deleteField) {
-  const schools = (await db.collection('schools').get()).docs
-    .filter((d) => (d.data().admins ?? []).includes(uid));
-  for (const doc of schools) {
+  let released = 0;
+  for (const doc of (await db.collection('schools').get()).docs) {
+    const admins = (await loadSchool(db, doc.id))?.admins ?? [];
+    if (!admins.includes(uid)) continue;
     const secretRef = db.collection('school_secrets').doc(doc.id);
     const mine = (await secretRef.get()).data()?.linkedBy === uid;
     if (mine) await secretRef.delete();
-    await doc.ref.set({
-      admins: doc.data().admins.filter((a) => a !== uid),
+    await staffRef(db, doc.id).set({
+      admins: admins.filter((a) => a !== uid),
       ...(mine ? {file: deleteField} : {}),
     }, {merge: true});
+    released++;
   }
-  return schools.length;
+  return released;
 }
 
 export async function sendAll(sendMulticast, recipients, message, route = '/timetable') {
@@ -173,11 +176,11 @@ async function recordError(schoolRef, school, err, deps) {
 export async function syncSchool(domain, { force = false, notify = false }, deps) {
   const { db, google, now } = deps;
   const schoolRef = db.collection('schools').doc(domain);
-  const [secretSnap, schoolSnap] = await Promise.all([
+  const [secretSnap, loaded] = await Promise.all([
     db.collection('school_secrets').doc(domain).get(),
-    schoolRef.get(),
+    loadSchool(db, domain),
   ]);
-  const school = schoolSnap.data() ?? {};
+  const school = loaded ?? {};
 
   let meta;
   let parsed;
@@ -250,8 +253,10 @@ export async function syncSchool(domain, { force = false, notify = false }, deps
     periods: parsed.periods,
     grades: parsed.grades,
     courses: parsed.courses,
-    file: { name: meta.name, modifiedTime: meta.modifiedTime },
     sync: { status: 'ok', error: null, lastRunAt: now() },
+  }, { merge: true });
+  await staffRef(db, domain).set({
+    file: { name: meta.name, modifiedTime: meta.modifiedTime },
   }, { merge: true });
 
   if (notify) {
@@ -274,8 +279,8 @@ export async function syncSchool(domain, { force = false, notify = false }, deps
 export async function syncAllSchools(deps, run = (domain) => syncSchool(domain, { force: false, notify: true }, deps)) {
   const snap = await deps.db.collection('schools').get();
   for (const doc of snap.docs) {
-    if (!doc.data().file?.id) continue;
     try {
+      if (!(await loadSchool(deps.db, doc.id))?.file?.id) continue;
       await run(doc.id);
     } catch {
       // syncSchool records its own errors; anything else is skipped so the next school still runs.

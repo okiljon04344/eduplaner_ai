@@ -1,0 +1,64 @@
+/**
+ * The staff-only half of a school.
+ *
+ * `schools/{domain}` is readable by every student of the school, so it must
+ * hold nothing personal. Teacher emails and profiles, admin uids and the
+ * Drive file link live in `school_staff/{domain}`, which firestore.rules
+ * opens only to that school's teachers and admins.
+ *
+ * UZ: Maktabning faqat xodimlar uchun yarmi.
+ *
+ * `schools/{domain}` ni maktabning har bir talabasi o'qiy oladi, shuning uchun unda shaxsiy
+ * hech narsa bo'lmasligi kerak. O'qituvchi emaillari va profillari, admin uid'lari hamda Drive
+ * fayl havolasi `school_staff/{domain}` da turadi; firestore.rules uni faqat shu maktabning
+ * o'qituvchi va adminlariga ochadi.
+ */
+export const STAFF_FIELDS = ['admins', 'teachers', 'teacherProfiles', 'file'];
+
+export const staffRef = (db, domain) => db.collection('school_staff').doc(domain);
+
+const hasLegacy = (school) => STAFF_FIELDS.some((k) => k in school);
+
+/**
+ * Moves the staff fields a school doc still carries from before the split
+ * into `school_staff/{domain}`. Fields already in the staff doc win.
+ *
+ * UZ: Maktab hujjatida ajratishdan oldingi davrdan qolgan xodim maydonlarini
+ * `school_staff/{domain}` ga ko'chiradi. Xodimlar hujjatida allaqachon bor maydonlar ustun.
+ */
+async function migrateStaff(db, domain) {
+  const schoolRef = db.collection('schools').doc(domain);
+  await db.runTransaction(async (tx) => {
+    const school = (await tx.get(schoolRef)).data() ?? {};
+    if (!hasLegacy(school)) return;
+    const staff = (await tx.get(staffRef(db, domain))).data() ?? {};
+    const legacy = {};
+    const rest = {};
+    for (const [k, v] of Object.entries(school)) (STAFF_FIELDS.includes(k) ? legacy : rest)[k] = v;
+    tx.set(staffRef(db, domain), { ...legacy, ...staff });
+    tx.set(schoolRef, rest);
+  });
+}
+
+/**
+ * The school as the server sees it: `schools/{domain}` with its staff half
+ * merged in, or null when the school does not exist. Every server read of
+ * admins / teachers / teacherProfiles / file goes through here, so the first
+ * call after the split migrates the school.
+ *
+ * UZ: Maktab server ko'radigan ko'rinishda: `schools/{domain}` va unga qo'shilgan xodimlar
+ * yarmi, yoki maktab mavjud bo'lmasa null. Serverning admins / teachers / teacherProfiles /
+ * file bo'yicha har bir o'qishi shu yerdan o'tadi, shuning uchun ajratishdan keyingi birinchi
+ * chaqiruv maktabni ko'chiradi.
+ */
+export async function loadSchool(db, domain) {
+  if (!domain) return null;
+  const [schoolSnap, staffSnap] = await Promise.all([
+    db.collection('schools').doc(domain).get(),
+    staffRef(db, domain).get(),
+  ]);
+  const school = schoolSnap.data();
+  if (!school) return null;
+  if (hasLegacy(school)) await migrateStaff(db, domain);
+  return { ...school, ...(staffSnap.data() ?? {}) };
+}

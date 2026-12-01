@@ -58,6 +58,7 @@ import {extractPdfText} from './privacy/pdf_extractor.js';
 import {REDACTABLE_IMAGE_MIMES, redactImageForAi} from './privacy/image_redactor.js';
 import {ERROR_REASONS} from './shared/error_reasons.js';
 import {inflatedZipSize} from './shared/zip_guard.js';
+import {loadSchool, staffRef} from './school/staff.js';
 import {
   exchangeCode, refreshAccessToken, getFileMeta, downloadXlsx,
 } from './school/google.js';
@@ -1159,7 +1160,7 @@ async function requireSchoolAdmin(request, enforce) {
   requireAuth(request, enforce);
   const {email, email_verified: verified} = request.auth.token;
   const domain = domainOf(email);
-  const school = (await db().collection('schools').doc(domain || '-').get()).data();
+  const school = await loadSchool(db(), domain);
   if (verified !== true || !domain || !school?.admins?.includes(request.auth.uid)) {
     throw new HttpsError('permission-denied', 'Not a school admin.');
   }
@@ -1183,13 +1184,12 @@ export const linkSchoolStart = onCall({
   const google = await exchangeCode(code, googleCreds()).catch(() => {
     throw new HttpsError('permission-denied', 'Google authorization failed.');
   });
-  const schoolRef = db().collection('schools').doc(domainOf(token.email) || '-');
   const domain = assertLinkAllowed({
     callerEmail: token.email,
     callerVerified: token.email_verified === true,
     tokenEmail: google.email,
     hd: google.hd,
-    school: (await schoolRef.get()).data() ?? null,
+    school: await loadSchool(db(), domainOf(token.email)),
     uid,
     firstAdmins: firstAdminEmails.value().toLowerCase().split(',').map((e) => e.trim()).filter(Boolean),
   });
@@ -1202,7 +1202,12 @@ export const linkSchoolStart = onCall({
     linkedEmail: google.email,
     linkedAt: FieldValue.serverTimestamp(),
   });
-  await schoolRef.set({admins: FieldValue.arrayUnion(uid)}, {merge: true});
+  // The school doc must exist (rules and resolveSchoolDomain test for it), but
+  // who its admins are is staff-only.
+  // UZ: Maktab hujjati mavjud bo'lishi shart (rules va resolveSchoolDomain shuni tekshiradi),
+  // lekin uning adminlari kimligi faqat xodimlar uchun.
+  await db().collection('schools').doc(domain).set({}, {merge: true});
+  await staffRef(db(), domain).set({admins: FieldValue.arrayUnion(uid)}, {merge: true});
   return {accessToken: google.accessToken};
 });
 
@@ -1217,8 +1222,8 @@ export const linkSchoolFile = onCall(SCHOOL_SYNC_OPTS, async (request) => {
   if (typeof schoolName !== 'string' || schoolName.length < 1 || schoolName.length > 100) {
     throw new HttpsError('invalid-argument', 'schoolName must be 1-100 characters.');
   }
-  await db().collection('schools').doc(domain)
-    .set({name: schoolName, file: {id: fileId}}, {merge: true});
+  await db().collection('schools').doc(domain).set({name: schoolName}, {merge: true});
+  await staffRef(db(), domain).set({file: {id: fileId}}, {merge: true});
   const res = await syncSchool(domain, {force: true, notify: false}, schoolSyncDeps());
   if (res.status === 'error') throw new HttpsError('failed-precondition', res.error);
   return {weeks: res.weeks, classes: res.classes, periods: res.periods};
@@ -1228,7 +1233,7 @@ export const unlinkSchool = onCall(SCHOOL_SYNC_OPTS, async (request) => {
   const domain = await requireSchoolAdmin(request);
   await Promise.all([
     db().collection('school_secrets').doc(domain).delete(),
-    db().collection('schools').doc(domain).set({
+    staffRef(db(), domain).set({
       file: FieldValue.delete(),
     }, {merge: true}),
   ]);
@@ -1245,7 +1250,7 @@ async function requireSchoolTeacher(request) {
   requireAuth(request);
   const {email, email_verified: verified} = request.auth.token;
   const domain = domainOf(email);
-  const school = (await db().collection('schools').doc(domain || '-').get()).data();
+  const school = await loadSchool(db(), domain);
   if (verified !== true || !domain || !school || !isTeacher(school, request.auth.uid, email)) {
     throw new HttpsError('permission-denied', 'Not a teacher of this school.');
   }
@@ -1354,7 +1359,7 @@ export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
   const domain = await requireSchoolAdmin(request);
   const {email, add} = request.data ?? {};
   const e = normalizeTeacherEmail(email, domain);
-  const ref = db().collection('schools').doc(domain);
+  const ref = staffRef(db(), domain);
   if (add !== true) {
     // FieldPath, not a dotted string: the email itself contains dots.
     // UZ: Nuqtali satr emas, balki FieldPath: emailning o'zida nuqtalar mavjud.
@@ -1364,7 +1369,7 @@ export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
     );
     return {ok: true};
   }
-  const school = (await ref.get()).data() ?? {};
+  const school = (await loadSchool(db(), domain)) ?? {};
   const teachers = school.teachers ?? [];
   if (!teachers.includes(e) && teachers.length >= MAX_SCHOOL_TEACHERS) {
     throw new HttpsError('resource-exhausted', 'Too many teachers.');
