@@ -67,23 +67,72 @@ service cloud.firestore {
     // Field-length and key-count caps prevent storage abuse.
     match /users/{userId} {
       allow read: if isAuth() && isOwner(userId);
-      allow delete: if isAuth() && isOwner(userId);
-      allow create: if isAuth() && isOwner(userId) && userFieldsOk();
+      // A locked student must not delete and recreate the profile to change
+      // class. Account deletion goes through the deleteAccount function.
+      // UZ: Qulflangan talaba sinfni o'zgartirish uchun profilni o'chirib qayta
+      // yarata olmasligi kerak. Hisobni o'chirish deleteAccount funksiyasi orqali o'tadi.
+      allow delete: if isAuth() && isOwner(userId) && !classLocked();
+      allow create: if isAuth() && isOwner(userId) && userFieldsOk()
+        && request.resource.data.keys().hasOnly(userKeys());
       // A linked student's saved 学年/コース stay fixed unless the school
       // admin turned on schools.allowStudentEdit (setSchoolStudentEdit).
+      // schoolDomain is fixed too: clearing it would lift the lock for the
+      // next write.
+      // UZ: Bog'langan talabaning saqlangan 学年/コース maktab admini
+      // schools.allowStudentEdit ni yoqmaguncha o'zgarmaydi (setSchoolStudentEdit).
+      // schoolDomain ham o'zgarmaydi: uni tozalash keyingi yozuv uchun qulfni ochib yuborardi.
       allow update: if isAuth() && isOwner(userId) && userFieldsOk()
+        && changedOnly(userKeys())
         && (!classLocked()
             || (request.resource.data.get('grade', null) == resource.data.get('grade', null)
-                && request.resource.data.get('course', null) == resource.data.get('course', null)));
+                && request.resource.data.get('course', null) == resource.data.get('course', null)
+                && request.resource.data.get('schoolDomain', null) == resource.data.get('schoolDomain', null)));
+    }
+
+    /// True when the write adds, changes or removes only [keys]. Fields the
+    /// server wrote, and any left over from older app versions, stay as they are.
+    ///
+    /// UZ: Yozuv faqat [keys] ni qo'shsa, o'zgartirsa yoki o'chirsa true. Server yozgan
+    /// va eski ilova versiyalaridan qolgan maydonlar o'z holicha qoladi.
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    /// Optional field that, when present, must be a number / a timestamp.
+    /// Without the type check a list of long strings could sit in `period`.
+    ///
+    /// UZ: Ixtiyoriy maydon; mavjud bo'lsa son / timestamp bo'lishi shart.
+    /// Tur tekshiruvisiz `period` ichiga uzun satrlar ro'yxati joylashishi mumkin edi.
+    function optNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+    function optTime(data, key) {
+      return !(key in data) || data[key] == null || data[key] is timestamp;
+    }
+
+    /// Every field the app writes to users/{uid} (UserModel.toFirestore plus
+    /// fcmToken/language from NotificationService).
+    ///
+    /// UZ: Ilova users/{uid} ga yozadigan barcha maydonlar (UserModel.toFirestore
+    /// hamda NotificationService'dan fcmToken/language).
+    function userKeys() {
+      return ['name', 'email', 'photoUrl', 'classId', 'school', 'schoolType', 'grade',
+        'program', 'faculty', 'department', 'course', 'schoolDomain', 'aiFileConsentAt',
+        'aiFileConsentVersion', 'createdAt', 'fcmToken', 'language'];
     }
 
     function nonEmpty(v) {
       return v is string && v.size() > 0;
     }
 
+    // The lock holds only while the caller still belongs to the school: a
+    // removed test account must be able to clear its stale schoolDomain.
+    // UZ: Qulf faqat chaqiruvchi hali maktabga tegishli bo'lgandagina amal qiladi:
+    // olib tashlangan test hisobi eskirgan schoolDomain'ini tozalay olishi kerak.
     function classLocked() {
       let d = resource.data.get('schoolDomain', null);
       return nonEmpty(d)
+        && inDomain(d)
         && exists(/databases/$(database)/documents/schools/$(d))
         && nonEmpty(resource.data.get('grade', null))
         && nonEmpty(resource.data.get('course', null))
@@ -102,6 +151,14 @@ service cloud.firestore {
         && optStringWithin(request.resource.data, 'course', 200)
         && optStringWithin(request.resource.data, 'fcmToken', 500)
         && optStringWithin(request.resource.data, 'language', 10)
+        && optStringWithin(request.resource.data, 'photoUrl', 2000)
+        && optStringWithin(request.resource.data, 'classId', 100)
+        && optStringWithin(request.resource.data, 'schoolType', 50)
+        && optStringWithin(request.resource.data, 'grade', 20)
+        && optStringWithin(request.resource.data, 'program', 200)
+        && optTime(request.resource.data, 'createdAt')
+        && optTime(request.resource.data, 'aiFileConsentAt')
+        && optNumber(request.resource.data, 'aiFileConsentVersion')
         && (!('schoolDomain' in request.resource.data)
             || request.resource.data.schoolDomain == null
             // inDomain requires a verified email: an unverified sign-up with a
@@ -232,6 +289,33 @@ service cloud.firestore {
     }
 
     // ── Timetable entries ──────────────────────────────────────────────────
+    /// Every field the app writes to timetables/{id} (ClassModel.toFirestore
+    /// plus statusReportedBy). `statusPushSentAt` is deliberately absent: it
+    /// is the server's push cooldown stamp (onClassStatusChanged), and an
+    /// owner who could clear or backdate it could push-spam the whole group.
+    ///
+    /// UZ: Ilova timetables/{id} ga yozadigan barcha maydonlar (ClassModel.toFirestore
+    /// hamda statusReportedBy). `statusPushSentAt` ataylab yo'q: bu serverning push
+    /// cooldown belgisi (onClassStatusChanged); uni tozalay yoki orqaga sura oladigan
+    /// ega butun guruhga push spam yubora olardi.
+    function classKeys() {
+      return ['userId', 'subject', 'teacher', 'room', 'dayOfWeek', 'period', 'colorHex',
+        'createdAt', 'groupId', 'status', 'statusNote', 'statusDate', 'statusReportedBy'];
+    }
+    function classFieldsOk(data) {
+      return classStatusOk(data)
+        && statusNoteOk(data)
+        && optStringWithin(data, 'subject', 100)
+        && optStringWithin(data, 'teacher', 100)
+        && optStringWithin(data, 'room', 100)
+        && optStringWithin(data, 'colorHex', 20)
+        && optStringWithin(data, 'groupId', 100)
+        && optStringWithin(data, 'statusReportedBy', 128)
+        && optNumber(data, 'dayOfWeek')
+        && optNumber(data, 'period')
+        && optTime(data, 'createdAt')
+        && optTime(data, 'statusDate');
+    }
     match /timetables/{docId} {
       // A user may read their own entries; group members may read shared ones.
       allow read: if isAuth() && (
@@ -242,13 +326,9 @@ service cloud.firestore {
       // caller must already be a group member — prevents planting entries into
       // groups they don't belong to. Subject capped to prevent oversized docs.
       allow create: if isAuth()
-        && request.resource.data.keys().size() <= 15
+        && request.resource.data.keys().hasOnly(classKeys())
         && request.resource.data.userId == request.auth.uid
-        && classStatusOk(request.resource.data)
-        && statusNoteOk(request.resource.data)
-        && optStringWithin(request.resource.data, 'subject', 100)
-        && optStringWithin(request.resource.data, 'teacher', 100)
-        && optStringWithin(request.resource.data, 'room', 100)
+        && classFieldsOk(request.resource.data)
         && (!('groupId' in request.resource.data)
             || request.resource.data.groupId == null
             || isGroupMember(request.resource.data.groupId));
@@ -261,13 +341,10 @@ service cloud.firestore {
       // clear a 休講/変更 status on it, touching nothing but the status fields.
       allow update: if isAuth()
         && request.resource.data.keys().size() <= 15
-        && classStatusOk(request.resource.data)
-        && statusNoteOk(request.resource.data) && (
+        && classFieldsOk(request.resource.data) && (
         (resource.data.userId == request.auth.uid
           && request.resource.data.userId == resource.data.userId
-          && optStringWithin(request.resource.data, 'subject', 100)
-          && optStringWithin(request.resource.data, 'teacher', 100)
-          && optStringWithin(request.resource.data, 'room', 100)
+          && changedOnly(classKeys())
           && (!('groupId' in request.resource.data)
               || request.resource.data.groupId == null
               || request.resource.data.groupId == resource.data.groupId
@@ -293,6 +370,41 @@ service cloud.firestore {
         && request.resource.data.get('sourceDomain', null) == resource.data.get('sourceDomain', null)
         && request.resource.data.get('sourceTeacher', null) == resource.data.get('sourceTeacher', null);
     }
+    /// Every field the app writes to assignments/{id}
+    /// (AssignmentModel.toFirestore). The source* fields are server-only.
+    ///
+    /// UZ: Ilova assignments/{id} ga yozadigan barcha maydonlar
+    /// (AssignmentModel.toFirestore). source* maydonlari faqat serverniki.
+    function assignmentKeys() {
+      return ['userId', 'title', 'subject', 'description', 'dueDate', 'status', 'difficulty',
+        'progress', 'createdAt', 'aiCompletionPercent', 'aiMissingParts', 'aiAdvice', 'aiAnalyzedAt'];
+    }
+    // aiMissingParts: at most 20 strings of 200 chars (what
+    // analyzeAssignmentSubmission returns); join() rejects non-strings.
+    // UZ: aiMissingParts: ko'pi bilan 200 belgili 20 ta satr
+    // (analyzeAssignmentSubmission qaytaradigani); join() satr bo'lmaganini rad etadi.
+    function assignmentFieldsOk(data) {
+      return optStringWithin(data, 'subject', 100)
+        && optStringWithin(data, 'title',   500)
+        && optStringWithin(data, 'description', 4000)
+        && optStringWithin(data, 'aiAdvice', 2000)
+        && optStringWithin(data, 'status', 30)
+        && optNumber(data, 'difficulty')
+        && optNumber(data, 'progress')
+        && optTime(data, 'dueDate')
+        && optTime(data, 'createdAt')
+        && optTime(data, 'aiAnalyzedAt')
+        && (!('aiCompletionPercent' in data)
+            || data.aiCompletionPercent == null
+            || (data.aiCompletionPercent is number
+                && data.aiCompletionPercent >= 0
+                && data.aiCompletionPercent <= 100))
+        && (!('aiMissingParts' in data)
+            || data.aiMissingParts == null
+            || (data.aiMissingParts is list
+                && data.aiMissingParts.size() <= 20
+                && data.aiMissingParts.join('').size() <= 4000));
+    }
     match /assignments/{docId} {
       allow read: if isAuth() && resource.data.userId == request.auth.uid;
       allow delete: if isAuth() && resource.data.userId == request.auth.uid
@@ -304,26 +416,12 @@ service cloud.firestore {
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == resource.data.userId
         && sourceUnchanged()
-        && optStringWithin(request.resource.data, 'subject', 100)
-        && optStringWithin(request.resource.data, 'title',   500)
-        && optStringWithin(request.resource.data, 'description', 4000)
-        && optStringWithin(request.resource.data, 'aiAdvice', 2000)
-        && (!('aiCompletionPercent' in request.resource.data)
-            || request.resource.data.aiCompletionPercent == null
-            || (request.resource.data.aiCompletionPercent is number
-                && request.resource.data.aiCompletionPercent >= 0
-                && request.resource.data.aiCompletionPercent <= 100))
-        && (!('aiMissingParts' in request.resource.data)
-            || request.resource.data.aiMissingParts == null
-            || (request.resource.data.aiMissingParts is list
-                && request.resource.data.aiMissingParts.size() <= 20));
+        && changedOnly(assignmentKeys())
+        && assignmentFieldsOk(request.resource.data);
       allow create: if isAuth()
-        && request.resource.data.keys().size() <= 18
+        && request.resource.data.keys().hasOnly(assignmentKeys())
         && request.resource.data.userId == request.auth.uid
-        && !request.resource.data.keys().hasAny(['sourceId', 'sourceDomain', 'sourceTeacher'])
-        && optStringWithin(request.resource.data, 'subject', 100)
-        && optStringWithin(request.resource.data, 'title',   500)
-        && optStringWithin(request.resource.data, 'description', 4000);
+        && assignmentFieldsOk(request.resource.data);
     }
 
     // ── AI chat messages ───────────────────────────────────────────────────
@@ -332,8 +430,11 @@ service cloud.firestore {
     match /ai_chats/{userId}/messages/{msgId} {
       allow read, delete: if isAuth() && isOwner(userId);
       allow create, update: if isAuth() && isOwner(userId)
-        && request.resource.data.keys().size() <= 10
-        && optStringWithin(request.resource.data, 'content', 8000);
+        && request.resource.data.keys().hasOnly(['content', 'role', 'timestamp', 'botId'])
+        && optStringWithin(request.resource.data, 'content', 8000)
+        && optStringWithin(request.resource.data, 'role', 20)
+        && optStringWithin(request.resource.data, 'botId', 50)
+        && optTime(request.resource.data, 'timestamp');
     }
 
     // ── AI content reports (Play AI-generated content policy) ──────────────

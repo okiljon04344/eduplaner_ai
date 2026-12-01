@@ -483,6 +483,16 @@ test('previewTimetableImport parses flat XLSX & school-grid XLSX with accurate p
   assert.equal(flatPreview.changedDaysCount, 1);
   assert.equal(flatPreview.diffPreview[0].after.subject, '化学');
 
+  // Every preview counts against the caller's daily AI quota.
+  const usagePath = `ai_usage/${homeroomAuth.uid}`;
+  assert.equal(store.get(usagePath).count, 1);
+  store.set(usagePath, { ...store.get(usagePath), count: 100 });
+  await assert.rejects(
+    () => previewTimetableImport.run({ auth: homeroomAuth, data: { grade: 1, course: '農業' } }),
+    (err) => err.code === 'resource-exhausted',
+  );
+  store.delete(usagePath);
+
   const gridBuf = await buildSchoolGridXlsxBuffer();
   const gridPreview = await previewTimetableImport.run({
     auth: homeroomAuth,

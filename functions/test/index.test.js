@@ -674,3 +674,11 @@ test('onClassStatusChanged skips unshared classes, normal status, and unchanged 
   });
   assert.equal(updated, false);
 });
+
+test('generateQuiz rejects an over-long subject before any quota or AI call', async () => {
+  const { generateQuiz } = await import('../index.js');
+  await assert.rejects(
+    () => generateQuiz.run({ auth: { uid: 'quiz_uid', token: {} }, data: { subject: 'x'.repeat(101) } }),
+    (err) => err.code === 'invalid-argument' && /too long/.test(err.message),
+  );
+});

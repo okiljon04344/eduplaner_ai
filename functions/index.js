@@ -57,6 +57,7 @@ import {callAiSafely, loadPeopleFailClosed} from './privacy/safe_ai.js';
 import {extractPdfText} from './privacy/pdf_extractor.js';
 import {REDACTABLE_IMAGE_MIMES, redactImageForAi} from './privacy/image_redactor.js';
 import {ERROR_REASONS} from './shared/error_reasons.js';
+import {inflatedZipSize} from './shared/zip_guard.js';
 import {
   exchangeCode, refreshAccessToken, getFileMeta, downloadXlsx,
 } from './school/google.js';
@@ -636,6 +637,13 @@ export const generateQuiz = onCall({
   if (typeof subject !== 'string' || subject.trim().length === 0) {
     throw new HttpsError('invalid-argument', 'subject is required.');
   }
+  // The subject goes into the prompt as is: uncapped, one call could carry
+  // megabytes of tokens (and of injected instructions).
+  // UZ: subject prompt ichiga o'z holicha kiradi: cheklovsiz bitta chaqiruv megabaytlab
+  // token (va kiritilgan ko'rsatmalar) olib o'tishi mumkin edi.
+  if (subject.length > 100) {
+    throw new HttpsError('invalid-argument', 'subject is too long.');
+  }
   const uid = request.auth.uid;
   await enforceAiQuota(uid);
   // Any failure past this point (Gemini error, unparsable output) refunds the
@@ -874,6 +882,14 @@ export function validateDocxZip(buf) {
     const extraLen = buf.readUInt16LE(pos + 30);
     const commentLen = buf.readUInt16LE(pos + 32);
     pos += 46 + nameLen + extraLen + commentLen;
+  }
+  // The header sizes above are attacker-written: measure the real thing.
+  // UZ: Yuqoridagi sarlavha hajmlarini hujumchi yozadi: haqiqiy hajmni o'lchaymiz.
+  try {
+    inflatedZipSize(buf, cdOffset, totalEntries, MAX_DOCX_UNCOMPRESSED_BYTES);
+  } catch (err) {
+    throw new HttpsError('invalid-argument',
+        err instanceof RangeError ? 'ファイルサイズが大きすぎます。' : 'ファイルの読み取りに失敗しました。');
   }
 }
 
@@ -1473,10 +1489,23 @@ const SCHOOL_IMPORT_WRITE_OPTS = {region: 'asia-northeast1', memory: '512MiB', t
 // Policy & permissions are checked on preview AND re-checked at confirm/revert time.
 export const previewTimetableImport = onCall(SCHOOL_IMPORT_PREVIEW_OPTS, async (request) => {
   const {domain, school} = await requireSchoolTeacher(request);
-  return runPreviewTimetableImport(domain, school, request.auth, request.data, {
-    db: db(),
-    now: () => new Date(),
-  });
+  // A preview can run Vision OCR and an AI call, so it counts against the
+  // caller's daily AI quota like every other AI callable. A rejected file
+  // (invalid-argument) is not refunded: OCR may already have been paid for.
+  // UZ: Preview Vision OCR va AI chaqiruvini ishga tushirishi mumkin, shuning uchun u boshqa
+  // AI callable'lar kabi chaqiruvchining kunlik AI kvotasidan sanaladi. Rad etilgan fayl
+  // (invalid-argument) qaytarilmaydi: OCR uchun allaqachon to'langan bo'lishi mumkin.
+  const uid = request.auth.uid;
+  await enforceAiQuota(uid);
+  try {
+    return await runPreviewTimetableImport(domain, school, request.auth, request.data, {
+      db: db(),
+      now: () => new Date(),
+    });
+  } catch (err) {
+    if (err?.code !== 'invalid-argument') await refundAiQuota(uid).catch(() => {});
+    throw err;
+  }
 });
 
 export const confirmTimetableImport = onCall(SCHOOL_IMPORT_WRITE_OPTS, async (request) => {

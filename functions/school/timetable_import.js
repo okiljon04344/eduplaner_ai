@@ -22,6 +22,7 @@ import { callAiSafely } from '../privacy/safe_ai.js';
 import { mapAiError } from '../ai/ai_errors.js';
 import { gridToText, reconstructGrid, visionWordsToTokens } from './timetable_grid.js';
 import { ERROR_REASONS } from '../shared/error_reasons.js';
+import { inflatedZipSize } from '../shared/zip_guard.js';
 
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_SHEETS = 10;
@@ -140,6 +141,13 @@ export function validateXlsxZip(buf) {
     const extraLen = buf.readUInt16LE(pos + 30);
     const commentLen = buf.readUInt16LE(pos + 32);
     pos += 46 + nameLen + extraLen + commentLen;
+  }
+  // The header sizes above are attacker-written: measure the real thing.
+  // UZ: Yuqoridagi sarlavha hajmlarini hujumchi yozadi: haqiqiy hajmni o'lchaymiz.
+  try {
+    inflatedZipSize(buf, cdOffset, totalEntries, MAX_IMPORT_XLSX_UNCOMPRESSED_BYTES);
+  } catch (err) {
+    bad(err instanceof RangeError ? 'XLSX file uncompressed size exceeds limit.' : 'Invalid XLSX file.');
   }
 }
 

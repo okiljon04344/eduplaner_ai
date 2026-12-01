@@ -305,6 +305,11 @@ test('google helpers', async () => {
     assert.match(calls[0].url, /\/files\/f\/export\?mimeType=application\/vnd\.openxmlformats/);
     await downloadXlsx('at', { id: 'f', mimeType: 'application/octet-stream' });
     assert.match(calls[1].url, /\/files\/f\?alt=media&supportsAllDrives=true/);
+    assert.ok(calls[0].init.signal instanceof AbortSignal, 'every Google call has a timeout');
+  });
+  const big = { 'content-length': String(10 * 1024 * 1024 + 1) };
+  await withFetch(() => new Response(new Uint8Array(3), { headers: big }), async () => {
+    await assert.rejects(downloadXlsx('at', { id: 'f', mimeType: 'application/octet-stream' }), /larger than 10 MB/);
   });
 });
 

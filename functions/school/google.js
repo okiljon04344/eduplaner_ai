@@ -2,6 +2,13 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+// Node's fetch never times out by itself: a stalled Google call would hold
+// the instance until the function's own timeout (up to 540 s for the sync).
+// UZ: Node'ning fetch'i o'zi hech qachon timeout bo'lmaydi: qotib qolgan Google chaqiruvi
+// instansni funksiyaning o'z timeout'igacha (sinxronlashda 540 s gacha) ushlab turardi.
+const FETCH_TIMEOUT_MS = 60_000;
+export const MAX_XLSX_BYTES = 10 * 1024 * 1024;
+const timeout = () => AbortSignal.timeout(FETCH_TIMEOUT_MS);
 
 async function check(res, what) {
   if (!res.ok) {
@@ -17,6 +24,7 @@ const tokenRequest = async (params, what) => {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(params),
+    signal: timeout(),
   }), what);
   return res.json();
 };
@@ -46,7 +54,7 @@ export async function refreshAccessToken(refreshToken, { clientId, clientSecret 
 }
 
 const driveGet = async (accessToken, url, what) =>
-  check(await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } }), what);
+  check(await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: timeout() }), what);
 
 export async function getFileMeta(accessToken, fileId) {
   const url = `${DRIVE}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,modifiedTime&supportsAllDrives=true`;
@@ -58,5 +66,14 @@ export async function downloadXlsx(accessToken, meta) {
   const url = meta.mimeType === SHEET_MIME
     ? `${base}/export?mimeType=${XLSX_MIME}`
     : `${base}?alt=media&supportsAllDrives=true`;
-  return Buffer.from(await (await driveGet(accessToken, url, 'file download')).arrayBuffer());
+  const tooBig = () => { throw new Error('file download failed: larger than 10 MB'); };
+  const res = await driveGet(accessToken, url, 'file download');
+  // ponytail: Content-Length stops the usual oversized file before it is read; a response
+  // without one is still buffered whole. Read the body as a capped stream if that matters.
+  // UZ: ponytail: Content-Length odatdagi katta faylni o'qishdan oldin to'xtatadi; usiz kelgan
+  // javob baribir to'liq buferlanadi. Bu muhim bo'lsa, tanani cheklangan oqim sifatida o'qing.
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_XLSX_BYTES) tooBig();
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > MAX_XLSX_BYTES) tooBig();
+  return buffer;
 }

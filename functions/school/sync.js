@@ -3,6 +3,7 @@ import { xlsxToRows, parseTimetableRows, dayDocId } from './timetable_xlsx.js';
 import { slotsHash, diffDays, describeChange, buildClassMessage } from './diff.js';
 import { reconcileOverrides } from './overrides.js';
 import { groupByLang, pt, recipientOf } from './push_i18n.js';
+import { validateXlsxZip } from './timetable_import.js';
 
 const BATCH_MAX = 450;
 const FEED_MAX = 30;
@@ -188,6 +189,7 @@ export async function syncSchool(domain, { force = false, notify = false }, deps
       return { status: 'skipped', weeks: 0, classes: 0, changes: 0, periods: 0 };
     }
     const buffer = await google.downloadXlsx(accessToken, meta);
+    validateXlsxZip(buffer);
     parsed = parseTimetableRows(await xlsxToRows(buffer), { fileName: meta.name });
   } catch (err) {
     return recordError(schoolRef, school, err, deps);
