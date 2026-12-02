@@ -602,7 +602,7 @@ export const onClassStatusChanged = onDocumentUpdated({
   // UZ: getAll — N ta parallel doc o'qishlari o'rniga bitta to'liq qatnov (round trip).
   const userRefs = memberIds.map((id) => firestore.collection('users').doc(id));
   const userDocs = await firestore.getAll(...userRefs);
-  const recipients = userDocs.map((d) => recipientOf(d.data())).filter((r) => r.token);
+  const recipients = userDocs.map((d) => ({...recipientOf(d.data()), ref: d.ref})).filter((r) => r.token);
   if (recipients.length === 0) return;
 
   try {

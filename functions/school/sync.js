@@ -10,6 +10,7 @@ const BATCH_MAX = 450;
 const FEED_MAX = 30;
 const MULTICAST_MAX = 500;
 const CHANNEL_ID = 'eduplanner_reminders';
+const DEAD_TOKEN = 'messaging/registration-token-not-registered';
 
 export const domainOf = (email) => String(email ?? '').split('@')[1]?.toLowerCase() ?? '';
 
@@ -118,17 +119,31 @@ export async function releaseSchoolAdmin(db, uid, deleteField) {
 
 export async function sendAll(sendMulticast, recipients, message, route = '/timetable') {
   const build = typeof message === 'function' ? message : () => message;
+  const dead = new Set();
   for (const { lang, tokens } of groupByLang(recipients)) {
     const notification = build(lang);
     for (let i = 0; i < tokens.length; i += MULTICAST_MAX) {
-      await sendMulticast({
-        tokens: tokens.slice(i, i + MULTICAST_MAX),
+      const batch = tokens.slice(i, i + MULTICAST_MAX);
+      const res = await sendMulticast({
+        tokens: batch,
         notification,
         data: { route },
         android: { notification: { channelId: CHANNEL_ID } },
       });
+      (res?.responses ?? []).forEach((r, j) => {
+        if (r?.error?.code === DEAD_TOKEN) dead.add(batch[j]);
+      });
     }
   }
+  // FCM says these tokens no longer exist (app uninstalled, token rotated):
+  // clear them so every later push stops paying for them. A recipient
+  // carries `ref` (its users doc) when the caller wants this.
+  // UZ: FCM bu tokenlar endi mavjud emasligini aytdi (ilova o'chirilgan, token almashgan):
+  // keyingi har bir push ular uchun behuda ishlamasligi uchun tozalaymiz. Chaqiruvchi buni
+  // xohlasa, qabul qiluvchi `ref` (uning users hujjati) ni olib yuradi.
+  await Promise.all(recipients
+    .filter((r) => r.ref && dead.has(r.token))
+    .map((r) => r.ref.update({ fcmToken: null }).catch(() => {})));
 }
 
 /**
@@ -143,7 +158,7 @@ export async function notifyClass(domain, grade, course, message, { db, sendMult
     .where('grade', '==', String(grade));
   if (course != null) query = query.where('course', '==', course);
   const snap = await query.get();
-  const recipients = snap.docs.map((d) => recipientOf(d.data())).filter((r) => r.token);
+  const recipients = snap.docs.map((d) => ({ ...recipientOf(d.data()), ref: d.ref })).filter((r) => r.token);
   if (!recipients.length) return 0;
   await sendAll(sendMulticast, recipients, message, route);
   return recipients.length;
