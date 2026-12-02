@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>プライバシーポリシー - EduPlanner AI</title>
+<!--
+  DRAFT (2026-12-02). Not published. Replaces the published policy of
+  2026-07-29 and the draft of 2026-11-12. Every 【要確認】 below is a decision
+  or a fact for the owner to confirm; remove the marker once it is settled.
+  Have the school (and, if possible, someone with legal training) read it
+  before it goes live.
+  To publish: copy this file to web/privacy-policy.html AND
+  docs/privacy-policy.html, delete this comment and the .draft banner, then
+  deploy hosting.
+-->
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif; line-height: 1.7; max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; color: #1a1a1a; background: #fff; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  .updated { color: #595959; font-size: 13px; margin-bottom: 32px; }
+  h2 { font-size: 17px; margin-top: 32px; border-left: 4px solid #7C3AED; padding-left: 10px; }
+  h3 { font-size: 15px; margin-top: 20px; }
+  ul { padding-left: 20px; }
+  li { margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; font-size: 14px; vertical-align: top; }
+  th { background: #f5f3ff; }
+  a { color: #6D28D9; }
+  footer { margin-top: 48px; font-size: 12px; color: #595959; }
+  .draft { background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #1a1a1a; }
+  mark { background: #fde68a; color: #1a1a1a; padding: 0 2px; }
+</style>
+</head>
+<body>
+  <h1>プライバシーポリシー</h1>
+  <p class="updated">最終更新日: <mark>【要確認: 公開日】</mark></p>
+
+  <p class="draft">これは草案です。<mark>【要確認】</mark> の箇所は運営者が確認してから公開してください。</p>
+
+  <p>EduPlanner AI（以下「本アプリ」）は、学生の学習管理を支援するアプリケーションです。本ポリシーは、本アプリが取得する情報、その利用目的、外部サービスへの送信、保存期間、およびユーザーの権利について説明します。本アプリの運営者は <mark>【要確認: 運営者の表示名（利用規約と同じ表記）】</mark>（以下「運営者」）です。</p>
+
+  <h2>1. 取得する情報</h2>
+  <table>
+    <tr><th>情報の種類</th><th>内容</th><th>取得方法</th></tr>
+    <tr><td>アカウント情報</td><td>氏名、メールアドレス、プロフィール画像のURL</td><td>Google サインイン、またはメールアドレスとパスワードでの登録（Firebase Authentication）。パスワードそのものを運営者が見ることはありません。</td></tr>
+    <tr><td>プロフィール・学校情報</td><td>学校名、学校種別、課程、学年、学部・学科・コース、確認済みメールアドレスの学校ドメイン</td><td>ユーザーの入力、メールアドレスの確認</td></tr>
+    <tr><td>学習データ</td><td>課題（タイトル、詳細、科目、期限、難易度、進捗、ステータス、AIチェックの結果）、時間割の授業（科目、入力した教員名、教室、曜日、時限、休講・変更の状態とメモ）</td><td>ユーザーがアプリ内で入力</td></tr>
+    <tr><td>学習グループ</td><td>グループ名、招待コード、メンバーのユーザーID。グループに共有した授業と休講・変更の報告は、そのグループのメンバーに表示されます。</td><td>ユーザーが作成・参加</td></tr>
+    <tr><td>AIチャットの内容・通報</td><td>AIに送信したメッセージとAIの回答（ユーザーごとに保存）。AIの回答を通報した場合は、その回答の一部（最大1,000文字）と通報の種類。</td><td>AIチャット機能、通報機能</td></tr>
+    <tr><td>AIファイル確認への同意</td><td>提出物のAIチェックを初めて使うときに表示する注意事項に同意した日時と、その版番号</td><td>同意時に記録</td></tr>
+    <tr><td>利用回数</td><td>ユーザーごとの1日のAI利用回数、グループ参加の試行回数（不正利用と過大な費用を防ぐため）</td><td>利用時に自動で記録</td></tr>
+    <tr><td>通知用の情報</td><td>端末に通知を届けるためのトークン（FCMトークン）、通知の文面を合わせるためのアプリの表示言語</td><td>Firebase Cloud Messaging、アプリの設定</td></tr>
+    <tr><td>学校機能の情報</td><td>学校の管理担当者が登録した教員の学校メールアドレス・時間割上の表示名・担任クラス、教員が配信したお知らせ・授業変更・課題、お知らせの訂正・取消の記録</td><td>学校の管理担当者・教員の入力</td></tr>
+    <tr><td>既読の記録</td><td>教員のお知らせ・授業変更を開いたときの、ユーザーIDと日時</td><td>閲覧時に自動で記録</td></tr>
+    <tr><td>配信された課題の進捗</td><td>教員がクラスに配信した課題について、生徒の氏名、ステータス、進捗率</td><td>教員の配信、生徒の更新</td></tr>
+    <tr><td>利用状況</td><td>画面の表示や操作などの、自動的に収集される分析データ</td><td>Firebase Analytics</td></tr>
+    <tr><td>アプリの正当性の確認</td><td>不正なアクセスを防ぐための、端末・アプリが正規のものであることの証明情報</td><td>Firebase App Check（Android: Play Integrity、Apple: App Attest / DeviceCheck、Web: reCAPTCHA v3）</td></tr>
+    <tr><td>端末の中だけに保存する情報</td><td>テーマ・言語・通知の設定、確認済みのお知らせの記録、その日のAIアドバイスの一時保存、端末上で予約するリマインダー通知</td><td>端末内の保存領域（サーバーには送信しません）</td></tr>
+  </table>
+
+  <h2>2. 利用目的</h2>
+  <ul>
+    <li>アカウントの認証とユーザーの識別</li>
+    <li>課題・時間割の保存と同期、リマインダーや授業変更の通知</li>
+    <li>AIによる学習支援機能の提供</li>
+    <li>学校連携機能の提供（学校の時間割の表示、教員からの配信、教員への既読数・課題の進捗の表示）</li>
+    <li>不正利用の防止、障害の調査、品質の改善</li>
+  </ul>
+  <p>運営者は、取得した情報を広告のために利用したり、販売したりしません。</p>
+
+  <h2>3. 外部サービスへの送信</h2>
+  <p>本アプリは次の外部サービスを利用しており、上記の情報の一部がこれらのサービスの提供者に送信されます（業務の委託）。</p>
+  <ul>
+    <li><strong>Google Firebase / Google Cloud</strong>（Authentication、Cloud Firestore、Cloud Functions、Cloud Messaging、Analytics、App Check、Hosting、Cloud Vision）— <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google プライバシーポリシー</a></li>
+    <li><strong>AIサービス</strong>: Anthropic の Claude API、および Google の Gemini API。<mark>【要確認: 現在の本番設定でどちらを使っているか、両方かを確認して書き分けてください】</mark> — <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener">Anthropic プライバシーポリシー</a></li>
+    <li><strong>Google Drive API</strong>（学校の管理担当者が選んだ時間割ファイル1件のみ）</li>
+  </ul>
+  <p>これらの提供者は日本国外（主に米国）にサーバーを置いており、情報は日本国外で処理・保存されます。</p>
+
+  <h3>AI機能で送信される情報</h3>
+  <p>AIに送信する前に、サーバー上で次の情報を自動的に別の記号に置き換えます（マスク処理）: ユーザー本人の氏名、ユーザーの時間割や学校の時間割に含まれる教員名、メールアドレス、電話番号、郵便番号。回答を表示するときに元に戻します。ただし、すべてを検出できることは保証できません。</p>
+  <table>
+    <tr><th>機能</th><th>AIに送信される情報</th></tr>
+    <tr><td>AIチャット、今日のAIアドバイス</td><td>送信したメッセージ、同じ会話の直前のやり取り（最大20件、各1,000文字まで）、課題ごとの「科目・期限・ステータス・進捗」、授業ごとの「科目・曜日・時限」。課題のタイトル・詳細と教員名は送信しません。</td></tr>
+    <tr><td>提出物のAIチェック</td><td>アップロードしたファイル（画像、PDF、Word、テキスト、最大10MB）と、課題の科目・タイトル・詳細。画像は文字を読み取り（Google Cloud Vision）、氏名などと判断した部分を黒く塗りつぶしてから送信します。PDF・Word・テキストは文字を取り出してマスク処理をしてから送信します。ファイルはサーバーのメモリ上でのみ処理し、保存もログ記録もしません。保存するのは結果（完成度、不足している点、アドバイス）だけです。</td></tr>
+    <tr><td>練習問題の作成</td><td>入力した科目とトピック。ウェブ検索を使う設定にした場合、AIサービスがそのトピックでウェブ検索を行います。</td></tr>
+    <tr><td>苦手分野の分析</td><td>科目ごとの数値（課題の件数、完了数、期限切れの数、平均難易度）のみ。最大20科目。</td></tr>
+    <tr><td>時間割ファイルの取り込み（教員）</td><td>教員がアップロードした時間割ファイル（Excel、CSV、PDF、画像、最大10MB）。画像やPDFは文字の読み取り（Google Cloud Vision）を行い、表として読み取れない場合に限り、マスク処理をした文字をAIに送信します。ファイルそのものは保存しません。</td></tr>
+  </table>
+  <p><mark>【要確認: AIサービスが送信内容を自社のモデルの学習に使うかどうかは、契約しているプランによって異なります。無料枠の Gemini API は学習に利用される場合があります。現在のプランを確認し、「学習には利用されません」と書けるのは有料プラン等でそれが保証されている場合だけにしてください】</mark></p>
+
+  <h2>4. 学校連携機能</h2>
+  <ul>
+    <li>学校連携機能は、学校の確認済みメールアドレスを持つユーザーと、学校の管理担当者が登録したテスト用アカウントだけが利用できます。</li>
+    <li>学校の管理担当者は、学校の時間割ファイルを1つ選んで連携できます。本アプリが読み取るのはそのファイルだけで（Google Drive の <code>drive.file</code> 権限）、Google Drive 内の他のファイルにはアクセスしません。サーバーはそのファイルを読むためのトークンを保存し、毎日8時と17時に更新を確認します。</li>
+    <li>時間割・授業変更・お知らせ・配信された課題は、同じ学校のユーザーにだけ表示されます。時間割やお知らせに含まれる教員の表示名も同様です。</li>
+    <li>教員のメールアドレス、担任クラスなどの登録情報、学校の管理担当者の情報は、その学校の教員と管理担当者にだけ表示され、生徒には表示されません。テスト用アカウントのメールアドレスは、管理担当者にだけ表示されます。</li>
+    <li>既読の記録について、教員の画面には閲覧した人数だけを表示します。他の生徒が既読の記録を見ることはできません。<mark>【要確認: 学校の承認を得て緊急のお知らせに「未読者の氏名一覧」を表示する場合は、ここに追記してください】</mark></li>
+    <li>教員が配信した課題については、生徒の氏名・ステータス・進捗率が、同じ学校の教員に表示されます。生徒が自分で作成した課題は教員には表示されません。</li>
+    <li>教員がファイルから時間割を取り込む場合、確認用の一時データは30分間、取り消し（元に戻す）のための履歴は30日間で期限切れとなります。</li>
+    <li>連携は、<a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">https://myaccount.google.com/permissions</a> で本アプリのアクセスを削除するか、学校の管理担当者が連携を解除することで取り消せます。解除すると、保存されたトークンは削除されます。</li>
+    <li>本アプリは、出欠、成績、学籍、学費などの情報を取り扱いません。</li>
+  </ul>
+
+  <h2>5. 保存期間と削除</h2>
+  <p>ユーザーの情報は、アカウントがある間保存します。「設定」→「アカウントを削除」を行うと、次のとおり削除します。</p>
+  <ul>
+    <li><strong>削除する情報:</strong> アカウント情報、プロフィール、課題、時間割の授業、AIチャットの履歴、AIの回答の通報、AIの利用回数、既読の記録、配信された課題の進捗。学習グループからは退会となります（最後のメンバーだった場合はグループを削除し、他にメンバーがいる場合はオーナーを別のメンバーに引き継ぎます）。学校の管理担当者だった場合は、その権限と、本人が連携した時間割ファイルのトークンも削除します。</li>
+    <li><strong>自動では削除しない情報:</strong> 教員として配信したお知らせ・授業変更・課題（学校の情報として残ります）、学校の管理担当者が登録した教員・テスト用アカウントの登録情報（メールアドレスと表示名）。これらの削除は、学校の管理担当者または下記の連絡先に依頼してください。</li>
+    <li>学校の運用設定の変更履歴は365日、時間割取り込みの履歴は30日で期限切れとなり、その後削除します。<mark>【要確認: 期限切れのデータを実際に消すには、Firebase コンソールで Firestore の TTL ポリシー（<code>expiresAt</code> フィールド、対象: timetable_import_drafts / timetable_import_history / school_policy_history）を有効にする必要があります。未設定なら設定するか、この文を実態に合わせてください】</mark></li>
+    <li>通知用のトークンは、端末で無効になったことが分かった時点で削除します。</li>
+    <li>外部サービス側に残るログは、各サービスの保存方針に従います。</li>
+  </ul>
+
+  <h2>6. ユーザーの権利</h2>
+  <ul>
+    <li>自分の情報は、アプリ内でいつでも確認・修正・削除できます。</li>
+    <li>自分の情報の開示、訂正、利用の停止、削除を求める場合は、下記の連絡先までご連絡ください。本人であることを確認したうえで対応します。</li>
+    <li>通知は、アプリ内の「設定」または端末の設定でいつでも止められます。</li>
+  </ul>
+
+  <h2>7. 未成年の方の利用</h2>
+  <ul>
+    <li>18歳未満の方は、保護者の同意を得たうえで利用してください。メールアドレスで登録するときに、利用規約と本ポリシーへの同意、および18歳未満の場合は保護者の同意を得ていることを確認します。</li>
+    <li>13歳未満の方の利用は想定していません。13歳未満の方の情報を取得してしまったと思われる場合は、下記までご連絡ください。速やかに削除します。<mark>【要確認: 年齢の基準を利用規約とそろえてください】</mark></li>
+  </ul>
+
+  <h2>8. 安全管理と保管場所</h2>
+  <ul>
+    <li>ユーザーは自分の情報にだけアクセスできるよう、サーバー側でアクセスを制御しています。学校の情報は、その学校の確認済みメールアドレスを持つユーザーにだけ表示します。</li>
+    <li>通信は暗号化されています。AIサービスの鍵などの秘密情報は、アプリの中には置かず、サーバー側で管理しています。</li>
+    <li>データベース（Cloud Firestore）: <mark>【要確認: Firebase コンソールで保管リージョンを確認してください。2026年11月の草案では「米国（nam5 マルチリージョン）」としていました】</mark></li>
+    <li>サーバー機能（Cloud Functions）: 東京（asia-northeast1）</li>
+  </ul>
+
+  <h2>9. 本ポリシーの変更</h2>
+  <p>本ポリシーは、法令の変更や機能の追加に合わせて更新することがあります。重要な変更がある場合は、アプリ内でお知らせします。</p>
+
+  <h2>10. お問い合わせ</h2>
+  <p>本ポリシーに関するご質問、情報の開示・削除などのご依頼は、以下のメールアドレスまでご連絡ください。</p>
+  <p><a href="mailto:okiljonnabev@gmail.com">okiljonnabev@gmail.com</a></p>
+
+  <footer>EduPlanner AI</footer>
+</body>
+</html>
