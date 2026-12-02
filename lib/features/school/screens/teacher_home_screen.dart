@@ -75,7 +75,7 @@ class TeacherHomeScreen extends ConsumerWidget {
     final weekDateRange = '${monday.month}/${monday.day}–${friday.month}/${friday.day}';
 
     Widget body;
-    if (!role.teacher && info != null) {
+    if (info == null || !role.teacher) {
       body = Center(
         child: Padding(
           padding: const EdgeInsets.all(32),

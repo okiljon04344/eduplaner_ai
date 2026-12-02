@@ -1142,15 +1142,19 @@ class _TeacherRegistryState extends State<_TeacherRegistry> {
     super.dispose();
   }
 
-  Future<void> _call(String fn, Map<String, Object?> data, String okKey) async {
-    if (_busy) return;
+  /// True when the call succeeded.
+  ///
+  /// UZ: Chaqiruv muvaffaqiyatli bo'lsa true.
+  Future<bool> _call(String fn, Map<String, Object?> data, String okKey) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       await FunctionsService.callable(fn).call(data);
-      if (!mounted) return;
-      _toast(context, AppStrings.t(okKey));
+      if (mounted) _toast(context, AppStrings.t(okKey));
+      return true;
     } catch (e) {
       if (mounted) _toast(context, _callError(e), error: true);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1159,13 +1163,15 @@ class _TeacherRegistryState extends State<_TeacherRegistry> {
   Future<void> _add() async {
     if (_email.text.trim().isEmpty) return;
     final h = _homeroom;
-    await _call('setSchoolTeacher', {
+    final ok = await _call('setSchoolTeacher', {
       'email': _email.text.trim(),
       'add': true,
       'name': _name.text.trim(),
       'homeroom': h == null ? null : {'grade': h.grade, 'course': h.course},
     }, 'teacher_admin_added');
-    if (!mounted) return;
+    // On failure the form keeps what was typed so the admin can fix and resend.
+    // UZ: Xato bo'lsa forma kiritilganini saqlaydi, admin tuzatib qayta yuborishi uchun.
+    if (!ok || !mounted) return;
     _email.clear();
     _name.clear();
     setState(() => _homeroom = null);
