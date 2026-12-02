@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import sharp from 'sharp';
+import { ERROR_REASONS } from '../shared/error_reasons.js';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { logger } from 'firebase-functions';
 import {
-  BATCH_CHUNK_SIZE,
+  MAX_IMPORT_RANGE_DAYS,
   DEFAULT_IMPORT_PERIODS,
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_ROWS,
@@ -1308,7 +1309,7 @@ test('confirmTimetableImport sends 1 combined localized summary push (not per-da
 // ---------------------------------------------------------------------------
 // 11. >400 days chunked batch confirm & revert (405 days -> 2 batches, <= 500 ops)
 // ---------------------------------------------------------------------------
-test('Imports exceeding 400 days chunk confirm and revert across multiple batches cleanly', async () => {
+test('An import with more school days than MAX_IMPORT_RANGE_DAYS is refused at preview', async () => {
   setupHarness();
   seedSchool();
 
@@ -1323,7 +1324,8 @@ test('Imports exceeding 400 days chunk confirm and revert across multiple batche
     },
   });
 
-  while (added < BATCH_CHUNK_SIZE + 5) {
+  // Explicit dates and no dateRange: only the day count can stop it.
+  while (added < MAX_IMPORT_RANGE_DAYS + 1) {
     const dow = cur.getUTCDay();
     if (dow >= 1 && dow <= 5) {
       lines.push(`${cur.toISOString().slice(0, 10)},1,通年授業`);
@@ -1331,32 +1333,34 @@ test('Imports exceeding 400 days chunk confirm and revert across multiple batche
     }
     cur = new Date(cur.getTime() + 86_400_000);
   }
-
-  const preview = await previewTimetableImport.run({
+  const run = (rows) => previewTimetableImport.run({
     auth: adminAuth,
     data: {
       grade: 1,
       course: '農業',
       fileName: 'large.csv',
       mimeType: 'text/csv',
-      fileBase64: Buffer.from(lines.join('\n'), 'utf8').toString('base64'),
+      fileBase64: Buffer.from(rows.join('\n'), 'utf8').toString('base64'),
     },
   });
-  assert.equal(preview.changedDaysCount, 405);
 
+  await assert.rejects(() => run(lines), (err) => err.code === 'invalid-argument'
+    && err.details?.reason === ERROR_REASONS.rangeTooLarge);
+
+  // A full year fits, and confirm and revert each run as one transaction.
+  const preview = await run(lines.slice(0, -1));
+  assert.equal(preview.changedDaysCount, MAX_IMPORT_RANGE_DAYS);
   const confirm = await confirmTimetableImport.run({
     auth: adminAuth,
     data: { draftId: preview.draftId, notifyStudents: false },
   });
-  assert.equal(confirm.appliedDays, 405);
-  assert.deepEqual(batchCommits, [400, 5]);
-
+  assert.equal(confirm.appliedDays, MAX_IMPORT_RANGE_DAYS);
   const revert = await revertTimetableImport.run({
     auth: adminAuth,
     data: { importId: confirm.importId },
   });
-  assert.equal(revert.revertedDays, 405);
-  assert.deepEqual(batchCommits, [400, 5, 400, 5]);
+  assert.equal(revert.revertedDays, MAX_IMPORT_RANGE_DAYS);
+  assert.deepEqual(batchCommits, [], 'no non-atomic batch writes');
 
   logger.info = origLogger.info;
   logger.warn = origLogger.warn;
