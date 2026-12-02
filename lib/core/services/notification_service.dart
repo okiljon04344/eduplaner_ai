@@ -22,6 +22,14 @@ import '../../features/timetable/models/class_model.dart';
 abstract class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+
+  /// Lets a test drive the scheduling methods without [initialize], which
+  /// needs Firebase.
+  ///
+  /// UZ: Testga rejalashtirish metodlarini Firebase talab qiladigan [initialize] siz
+  /// ishga tushirish imkonini beradi.
+  @visibleForTesting
+  static set initializedForTest(bool value) => _initialized = value;
   static bool _enabled = true;
   static bool _exactAllowed = false;
 
@@ -378,7 +386,7 @@ abstract class NotificationService {
   static Future<void> setEnabled(
     bool enabled, {
     String? uid,
-    Iterable<ClassModel> classes = const [],
+    Iterable<ClassModel>? classes,
     Iterable<AssignmentModel> assignments = const [],
   }) async {
     _enabled = enabled;
@@ -416,23 +424,37 @@ abstract class NotificationService {
   /// UZ: Xabarnomalar ishga tushirilgan va yoqilgan bo'lsa, [classes] va tugallanmagan [assignments]
   /// uchun mahalliy eslatmalarni rejalashtiradi. Unit testlarda ([initialize] chaqirilmagan) yoki
   /// xabarnomalar o'chirilgan bo'lsa xavfsiz no-op.
+  ///
+  /// [classes] left null means "this caller does not know the timetable":
+  /// class and morning reminders are not touched. An empty list means the
+  /// user has no classes and clears them. The assignments stream passes no
+  /// classes; with an empty-list default its first sync cancelled all seven
+  /// 7:00 digests whenever it ran after the timetable's.
+  ///
+  /// UZ: [classes] null qoldirilsa, bu "chaqiruvchi jadvalni bilmaydi" degani: dars va
+  /// ertalabki eslatmalarga tegilmaydi. Bo'sh ro'yxat foydalanuvchida dars yo'qligini
+  /// bildiradi va ularni tozalaydi. Topshiriqlar oqimi classes uzatmaydi; sukut bo'yicha
+  /// bo'sh ro'yxat bilan uning birinchi sinxronizatsiyasi jadvalnikidan keyin ishlasa,
+  /// 7:00 dagi yettita xulosaning hammasini bekor qilardi.
   static Future<void> syncAllReminders({
-    Iterable<ClassModel> classes = const [],
+    Iterable<ClassModel>? classes,
     Iterable<AssignmentModel> assignments = const [],
   }) async {
     if (!_initialized || !_enabled) return;
     await refreshExactAlarmPermission();
-    for (final c in classes) {
-      try {
-        await scheduleClassReminder(c);
-      } catch (e) {
-        debugPrint('Class reminder sync error: $e');
+    if (classes != null) {
+      for (final c in classes) {
+        try {
+          await scheduleClassReminder(c);
+        } catch (e) {
+          debugPrint('Class reminder sync error: $e');
+        }
       }
-    }
-    try {
-      await scheduleMorningReminders(classes);
-    } catch (e) {
-      debugPrint('Morning reminder sync error: $e');
+      try {
+        await scheduleMorningReminders(classes);
+      } catch (e) {
+        debugPrint('Morning reminder sync error: $e');
+      }
     }
     for (final a in assignments) {
       if (a.status == AssignmentStatus.completed) continue;

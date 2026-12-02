@@ -68,7 +68,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
     final granted = await NotificationService.refreshExactAlarmPermission();
     if (granted) {
       await NotificationService.syncAllReminders(
-        classes: ref.read(timetableStreamProvider).valueOrNull ?? const [],
+        classes: ref.read(timetableStreamProvider).valueOrNull,
         assignments: ref.read(assignmentsStreamProvider).valueOrNull ?? const [],
       );
     }
@@ -79,7 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
     final granted = await NotificationService.requestExactAlarmPermission();
     if (granted) {
       await NotificationService.syncAllReminders(
-        classes: ref.read(timetableStreamProvider).valueOrNull ?? const [],
+        classes: ref.read(timetableStreamProvider).valueOrNull,
         assignments: ref.read(assignmentsStreamProvider).valueOrNull ?? const [],
       );
     }
@@ -110,7 +110,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
     await NotificationService.setEnabled(
       enabled,
       uid: uid,
-      classes: ref.read(timetableStreamProvider).valueOrNull ?? const [],
+      classes: ref.read(timetableStreamProvider).valueOrNull,
       assignments: ref.read(assignmentsStreamProvider).valueOrNull ?? const [],
     );
     // The school reminder sync reads the enabled flag when it is built; without
