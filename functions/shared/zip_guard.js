@@ -23,8 +23,12 @@ import { inflateRawSync } from 'node:zlib';
 export function inflatedZipSize(buf, cdOffset, totalEntries, maxBytes) {
   let pos = cdOffset;
   let total = 0;
-  for (let e = 0; e < totalEntries && pos + 46 <= buf.length; e++) {
-    if (buf.readUInt32LE(pos) !== 0x02014b50) break;
+  for (let e = 0; e < totalEntries; e++) {
+    // Every entry the directory announces must be there to be measured.
+    // UZ: Katalog e'lon qilgan har bir yozuv o'lchanishi uchun joyida bo'lishi shart.
+    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50) {
+      throw new Error('ZIP central directory is corrupt.');
+    }
     const method = buf.readUInt16LE(pos + 10);
     const compressedSize = buf.readUInt32LE(pos + 20);
     const local = buf.readUInt32LE(pos + 42);

@@ -17,7 +17,11 @@ export const STAFF_FIELDS = ['admins', 'teachers', 'teacherProfiles', 'file'];
 
 export const staffRef = (db, domain) => db.collection('school_staff').doc(domain);
 
-const hasLegacy = (school) => STAFF_FIELDS.some((k) => k in school);
+// Pilot tester emails also sat in the school doc once; they belong in the
+// admin-only school_admin/{domain}.
+// UZ: Pilot tester emaillari ham bir vaqtlar maktab hujjatida turgan; ularning joyi
+// faqat admin o'qiydigan school_admin/{domain}.
+const hasLegacy = (school) => [...STAFF_FIELDS, 'testers'].some((k) => k in school);
 
 /**
  * Moves the staff fields a school doc still carries from before the split
@@ -32,10 +36,18 @@ async function migrateStaff(db, domain) {
     const school = (await tx.get(schoolRef)).data() ?? {};
     if (!hasLegacy(school)) return;
     const staff = (await tx.get(staffRef(db, domain))).data() ?? {};
+    const adminRef = db.collection('school_admin').doc(domain);
+    const admin = 'testers' in school ? (await tx.get(adminRef)).data() ?? {} : null;
     const legacy = {};
     const rest = {};
-    for (const [k, v] of Object.entries(school)) (STAFF_FIELDS.includes(k) ? legacy : rest)[k] = v;
+    for (const [k, v] of Object.entries(school)) {
+      if (k === 'testers') continue;
+      (STAFF_FIELDS.includes(k) ? legacy : rest)[k] = v;
+    }
     tx.set(staffRef(db, domain), { ...legacy, ...staff });
+    if (admin) {
+      tx.set(adminRef, { ...admin, testers: [...new Set([...(school.testers ?? []), ...(admin.testers ?? [])])] });
+    }
     tx.set(schoolRef, rest);
   });
 }

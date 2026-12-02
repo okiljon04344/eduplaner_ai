@@ -199,7 +199,7 @@ const userDoc = {
   schoolDomain: 'tokyo.ac.jp', createdAt: NOW,
 };
 const classDoc = (uid) => ({
-  userId: uid, subject: 'Math', teacher: 'Tanaka', room: '101', dayOfWeek: 1, period: 2,
+  userId: uid, subject: 'Math', teacher: 'Tanaka', room: '101', dayOfWeek: '月', period: 2,
   colorHex: '#4F46E5', createdAt: NOW, groupId: null, status: 'normal', statusNote: null, statusDate: null,
 });
 const assignmentDoc = (uid) => ({
@@ -260,6 +260,8 @@ test('timetables: owner cannot touch the push cooldown or add unknown fields', a
   assert.equal((await write('timetables/c_sent', t, {}, ['statusPushSentAt'])).status, 403);
   assert.equal((await write('timetables/c_sent', t, { junk: BIG }, ['junk'])).status, 403);
   assert.equal((await write('timetables/c_sent', t, { period: [BIG] }, ['period'])).status, 403);
+  assert.equal((await write('timetables/c_sent', t, { dayOfWeek: BIG }, ['dayOfWeek'])).status, 403);
+  assert.equal((await write('timetables/c_sent', t, { dayOfWeek: '火' }, ['dayOfWeek'])).status, 200);
   assert.equal((await write('timetables/c_sent', t, { status: 'cancelled', statusNote: 'sick', statusDate: NOW,
     statusReportedBy: 'own1' }, ['status', 'statusNote', 'statusDate', 'statusReportedBy'])).status, 200);
 });
@@ -341,4 +343,27 @@ test('email case and verification: mixed-case school email works, unverified tes
   const unverified = unsignedJwt({ uid: 'fake_uid', email: 'tester@gmail.com', emailVerified: false });
   assert.equal(await getAs('school_testers/tester@gmail.com', unverified), 403);
   assert.equal(await getAs('schools/tokyo.ac.jp', unverified), 403);
+});
+
+test('study_groups and ai_reports: only the app payload is accepted', async () => {
+  const t = tokenOf('own4');
+  const group = { name: 'G', code: 'ABCDEF', ownerId: 'own4', memberIds: ['own4'], createdAt: NOW };
+  assert.equal((await write('study_groups/g_ok', t, group)).status, 200);
+  assert.equal((await write('study_groups/g_junk', t, { ...group, junk: BIG })).status, 403);
+  const report = { userId: 'own4', kind: 'chat', botId: 'planner', refId: 'm1', excerpt: 'x', createdAt: NOW };
+  assert.equal((await write('ai_reports/r_backdated', t, report)).status, 403);
+  // What the app sends: createdAt as a server timestamp (FieldValue.serverTimestamp()).
+  const { createdAt, ...rest } = report;
+  const name = `projects/${PROJECT_ID}/databases/(default)/documents/ai_reports/r_ok`;
+  const res = await fetch(`${BASE_URL}:commit`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ writes: [{
+      update: { name, fields: fieldsOf(rest) },
+      currentDocument: { exists: false },
+      updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    }] }),
+  });
+  assert.equal(res.status, 200, JSON.stringify(await res.json().catch(() => ({}))));
+  assert.ok(createdAt);
 });

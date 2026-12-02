@@ -44,6 +44,16 @@ test('loadSchool moves legacy staff fields out of the student-readable doc', asy
   assert.deepEqual(await loadSchool(db, 'tokyo.ac.jp'), LEGACY);
 });
 
+test('loadSchool moves legacy tester emails to the admin-only doc', async () => {
+  const db = fakeDb({
+    'schools/tokyo.ac.jp': { name: 'Tokyo School', admins: ['adm'], testers: ['a@gmail.com', 'b@gmail.com'] },
+    'school_admin/tokyo.ac.jp': { testers: ['b@gmail.com', 'c@gmail.com'] },
+  });
+  await loadSchool(db, 'tokyo.ac.jp');
+  assert.deepEqual(db.store.get('schools/tokyo.ac.jp'), { name: 'Tokyo School' });
+  assert.deepEqual(db.store.get('school_admin/tokyo.ac.jp').testers.sort(), ['a@gmail.com', 'b@gmail.com', 'c@gmail.com']);
+});
+
 test('loadSchool keeps what the staff doc already holds over a legacy leftover', async () => {
   const db = fakeDb({
     'schools/tokyo.ac.jp': { name: 'Tokyo School', admins: ['old'] },
