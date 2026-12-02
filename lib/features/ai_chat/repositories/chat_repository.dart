@@ -57,6 +57,7 @@ class ChatRepository {
     required String userMessage,
     required List<ClassModel> classes,
     required List<AssignmentModel> assignments,
+    List<Map<String, String>> history = const [],
   }) async {
     try {
       final callable = FunctionsService.callable('chatWithTutor');
@@ -64,6 +65,11 @@ class ChatRepository {
         'botId': botId,
         'message': userMessage,
         'language': AppStrings.currentLocale,
+        // Earlier turns of this conversation: without them the tutor answers
+        // every message as if it were the first.
+        // UZ: Shu suhbatning oldingi navbatlari: ularsiz tutor har bir xabarga
+        // xuddi birinchisidek javob beradi.
+        'history': history,
         // Privacy: only anonymous, non-identifying fields leave the device —
         // no assignment titles/descriptions (may contain personal notes) and
         // no teacher names (third-party personal data). The AI still gets
@@ -95,6 +101,31 @@ class ChatRepository {
       }
       throw Exception(AppStrings.t('err_ai_connection_failed'));
     }
+  }
+
+  /// The earlier turns of [botId]'s conversation in the shape `chatWithTutor`
+  /// reads: the last [maxHistoryTurns] finished messages, each cut to
+  /// [maxHistoryChars] (the server applies the same caps). Typing
+  /// placeholders and error bubbles are not part of the conversation.
+  ///
+  /// UZ: [botId] suhbatining oldingi navbatlari `chatWithTutor` o'qiydigan shaklda:
+  /// oxirgi [maxHistoryTurns] ta tugallangan xabar, har biri [maxHistoryChars] gacha
+  /// qisqartirilgan (server ham xuddi shu chegaralarni qo'llaydi). Yozish indikatori va
+  /// xato pufakchalari suhbatning qismi emas.
+  static const maxHistoryTurns = 20;
+  static const maxHistoryChars = 1000;
+  static List<Map<String, String>> historyFor(List<MessageModel> messages, String botId) {
+    final turns = [
+      for (final m in messages)
+        if (m.botId == botId && !m.isLoading && !m.isError && m.content.trim().isNotEmpty)
+          {
+            'role': m.role.name,
+            // Runes, not code units: a cut must not split an emoji in half.
+            // UZ: Kod birliklari emas, runalar: kesish emojini ikkiga bo'lmasligi kerak.
+            'content': String.fromCharCodes(m.content.runes.take(maxHistoryChars)),
+          },
+    ];
+    return turns.length <= maxHistoryTurns ? turns : turns.sublist(turns.length - maxHistoryTurns);
   }
 
   /// Files a report of AI-generated content in `ai_reports` (write-only from
@@ -159,15 +190,20 @@ class ChatRepository {
     }
   }
 
-  /// Deletes all messages for [userId] in a single batched write.
+  /// Deletes all messages for [userId]. A Firestore batch holds at most 500
+  /// writes, so a long history goes in several batches.
   ///
-  /// UZ: [userId] uchun barcha xabarlarni bitta paketli (batched) yozishda o'chiradi.
+  /// UZ: [userId] uchun barcha xabarlarni o'chiradi. Firestore batch ko'pi bilan 500 ta
+  /// yozuvni sig'diradi, shuning uchun uzun tarix bir necha batch'da ketadi.
   Future<void> clearHistory(String userId) async {
-    final snap = await _msgs(userId).get();
-    final batch = _db.batch();
-    for (final doc in snap.docs) {
-      batch.delete(doc.reference);
+    const batchMax = 500;
+    final docs = (await _msgs(userId).get()).docs;
+    for (var i = 0; i < docs.length; i += batchMax) {
+      final batch = _db.batch();
+      for (final doc in docs.skip(i).take(batchMax)) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 }

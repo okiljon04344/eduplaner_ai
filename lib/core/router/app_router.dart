@@ -148,9 +148,11 @@ void syncReturningUserOnboarding(Ref ref) {
 ///   - Yangi foydalanuvchi (`profileComplete` false) va onboarding bajarilmagan → `/onboarding` ga qayta yo'naltirish.
 ///   - Yangi foydalanuvchi, onboardingdan o'tgan, lekin majburiy maktab profili bosqichi yetishmayapti → `/profile-setup` ga qayta yo'naltirish.
 final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefreshNotifier(ref);
+  ref.onDispose(refresh.dispose);
   return GoRouter(
     initialLocation: '/home',
-    refreshListenable: _RouterRefreshNotifier(ref),
+    refreshListenable: refresh,
     redirect: (context, state) {
       // read (not watch): the notifier below re-runs redirect, and watching
       // would recreate the GoRouter on every auth change.

@@ -57,6 +57,8 @@ import {callAiSafely, loadPeopleFailClosed} from './privacy/safe_ai.js';
 import {extractPdfText} from './privacy/pdf_extractor.js';
 import {REDACTABLE_IMAGE_MIMES, redactImageForAi} from './privacy/image_redactor.js';
 import {ERROR_REASONS} from './shared/error_reasons.js';
+import {inflatedZipSize} from './shared/zip_guard.js';
+import {detachFromSchool, loadSchool, staffRef} from './school/staff.js';
 import {
   exchangeCode, refreshAccessToken, getFileMeta, downloadXlsx,
 } from './school/google.js';
@@ -600,7 +602,7 @@ export const onClassStatusChanged = onDocumentUpdated({
   // UZ: getAll — N ta parallel doc o'qishlari o'rniga bitta to'liq qatnov (round trip).
   const userRefs = memberIds.map((id) => firestore.collection('users').doc(id));
   const userDocs = await firestore.getAll(...userRefs);
-  const recipients = userDocs.map((d) => recipientOf(d.data())).filter((r) => r.token);
+  const recipients = userDocs.map((d) => ({...recipientOf(d.data()), ref: d.ref})).filter((r) => r.token);
   if (recipients.length === 0) return;
 
   try {
@@ -635,6 +637,13 @@ export const generateQuiz = onCall({
   const {subject, topic = '', useSearch = false, language} = request.data ?? {};
   if (typeof subject !== 'string' || subject.trim().length === 0) {
     throw new HttpsError('invalid-argument', 'subject is required.');
+  }
+  // The subject goes into the prompt as is: uncapped, one call could carry
+  // megabytes of tokens (and of injected instructions).
+  // UZ: subject prompt ichiga o'z holicha kiradi: cheklovsiz bitta chaqiruv megabaytlab
+  // token (va kiritilgan ko'rsatmalar) olib o'tishi mumkin edi.
+  if (subject.length > 100) {
+    throw new HttpsError('invalid-argument', 'subject is too long.');
   }
   const uid = request.auth.uid;
   await enforceAiQuota(uid);
@@ -875,6 +884,14 @@ export function validateDocxZip(buf) {
     const commentLen = buf.readUInt16LE(pos + 32);
     pos += 46 + nameLen + extraLen + commentLen;
   }
+  // The header sizes above are attacker-written: measure the real thing.
+  // UZ: Yuqoridagi sarlavha hajmlarini hujumchi yozadi: haqiqiy hajmni o'lchaymiz.
+  try {
+    inflatedZipSize(buf, cdOffset, totalEntries, MAX_DOCX_UNCOMPRESSED_BYTES);
+  } catch (err) {
+    throw new HttpsError('invalid-argument',
+        err instanceof RangeError ? 'ファイルサイズが大きすぎます。' : 'ファイルの読み取りに失敗しました。');
+  }
 }
 
 // Images (`jpeg`/`png`/`webp`) are OCR-redacted server-side and sent as
@@ -1092,7 +1109,11 @@ export const analyzeAssignmentSubmission = onCall({
 
     return {completionPercent, missingParts, advice, highRedactionWarning};
   } catch (err) {
-    await refundAiQuota(uid).catch(() => {});
+    // A rejected file (invalid-argument) keeps its quota unit, as in
+    // previewTimetableImport: extraction may already have run.
+    // UZ: Rad etilgan fayl (invalid-argument) kvota birligini qaytarib olmaydi,
+    // previewTimetableImport dagidek: ajratib olish allaqachon ishlagan bo'lishi mumkin.
+    if (err?.code !== 'invalid-argument') await refundAiQuota(uid).catch(() => {});
     throw err;
   }
 });
@@ -1143,7 +1164,7 @@ async function requireSchoolAdmin(request, enforce) {
   requireAuth(request, enforce);
   const {email, email_verified: verified} = request.auth.token;
   const domain = domainOf(email);
-  const school = (await db().collection('schools').doc(domain || '-').get()).data();
+  const school = await loadSchool(db(), domain);
   if (verified !== true || !domain || !school?.admins?.includes(request.auth.uid)) {
     throw new HttpsError('permission-denied', 'Not a school admin.');
   }
@@ -1167,13 +1188,12 @@ export const linkSchoolStart = onCall({
   const google = await exchangeCode(code, googleCreds()).catch(() => {
     throw new HttpsError('permission-denied', 'Google authorization failed.');
   });
-  const schoolRef = db().collection('schools').doc(domainOf(token.email) || '-');
   const domain = assertLinkAllowed({
     callerEmail: token.email,
     callerVerified: token.email_verified === true,
     tokenEmail: google.email,
     hd: google.hd,
-    school: (await schoolRef.get()).data() ?? null,
+    school: await loadSchool(db(), domainOf(token.email)),
     uid,
     firstAdmins: firstAdminEmails.value().toLowerCase().split(',').map((e) => e.trim()).filter(Boolean),
   });
@@ -1186,7 +1206,12 @@ export const linkSchoolStart = onCall({
     linkedEmail: google.email,
     linkedAt: FieldValue.serverTimestamp(),
   });
-  await schoolRef.set({admins: FieldValue.arrayUnion(uid)}, {merge: true});
+  // The school doc must exist (rules and resolveSchoolDomain test for it), but
+  // who its admins are is staff-only.
+  // UZ: Maktab hujjati mavjud bo'lishi shart (rules va resolveSchoolDomain shuni tekshiradi),
+  // lekin uning adminlari kimligi faqat xodimlar uchun.
+  await db().collection('schools').doc(domain).set({}, {merge: true});
+  await staffRef(db(), domain).set({admins: FieldValue.arrayUnion(uid)}, {merge: true});
   return {accessToken: google.accessToken};
 });
 
@@ -1201,8 +1226,8 @@ export const linkSchoolFile = onCall(SCHOOL_SYNC_OPTS, async (request) => {
   if (typeof schoolName !== 'string' || schoolName.length < 1 || schoolName.length > 100) {
     throw new HttpsError('invalid-argument', 'schoolName must be 1-100 characters.');
   }
-  await db().collection('schools').doc(domain)
-    .set({name: schoolName, file: {id: fileId}}, {merge: true});
+  await db().collection('schools').doc(domain).set({name: schoolName}, {merge: true});
+  await staffRef(db(), domain).set({file: {id: fileId}}, {merge: true});
   const res = await syncSchool(domain, {force: true, notify: false}, schoolSyncDeps());
   if (res.status === 'error') throw new HttpsError('failed-precondition', res.error);
   return {weeks: res.weeks, classes: res.classes, periods: res.periods};
@@ -1212,7 +1237,7 @@ export const unlinkSchool = onCall(SCHOOL_SYNC_OPTS, async (request) => {
   const domain = await requireSchoolAdmin(request);
   await Promise.all([
     db().collection('school_secrets').doc(domain).delete(),
-    db().collection('schools').doc(domain).set({
+    staffRef(db(), domain).set({
       file: FieldValue.delete(),
     }, {merge: true}),
   ]);
@@ -1229,7 +1254,7 @@ async function requireSchoolTeacher(request) {
   requireAuth(request);
   const {email, email_verified: verified} = request.auth.token;
   const domain = domainOf(email);
-  const school = (await db().collection('schools').doc(domain || '-').get()).data();
+  const school = await loadSchool(db(), domain);
   if (verified !== true || !domain || !school || !isTeacher(school, request.auth.uid, email)) {
     throw new HttpsError('permission-denied', 'Not a teacher of this school.');
   }
@@ -1338,7 +1363,7 @@ export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
   const domain = await requireSchoolAdmin(request);
   const {email, add} = request.data ?? {};
   const e = normalizeTeacherEmail(email, domain);
-  const ref = db().collection('schools').doc(domain);
+  const ref = staffRef(db(), domain);
   if (add !== true) {
     // FieldPath, not a dotted string: the email itself contains dots.
     // UZ: Nuqtali satr emas, balki FieldPath: emailning o'zida nuqtalar mavjud.
@@ -1348,7 +1373,7 @@ export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
     );
     return {ok: true};
   }
-  const school = (await ref.get()).data() ?? {};
+  const school = (await loadSchool(db(), domain)) ?? {};
   const teachers = school.teachers ?? [];
   if (!teachers.includes(e) && teachers.length >= MAX_SCHOOL_TEACHERS) {
     throw new HttpsError('resource-exhausted', 'Too many teachers.');
@@ -1405,6 +1430,12 @@ export const setSchoolTester = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
   }
   batch.set(schoolRef, {testers: FieldValue.delete()}, {merge: true});
   await batch.commit();
+  if (add !== true && other === domain) {
+    // The account no longer belongs to the school: take it out of its class.
+    // UZ: Hisob endi maktabga tegishli emas: uni sinfidan chiqaramiz.
+    const user = await getAuth().getUserByEmail(e).catch(() => null);
+    if (user) await detachFromSchool(store, user.uid, domain);
+  }
   return {ok: true};
 });
 
@@ -1473,10 +1504,23 @@ const SCHOOL_IMPORT_WRITE_OPTS = {region: 'asia-northeast1', memory: '512MiB', t
 // Policy & permissions are checked on preview AND re-checked at confirm/revert time.
 export const previewTimetableImport = onCall(SCHOOL_IMPORT_PREVIEW_OPTS, async (request) => {
   const {domain, school} = await requireSchoolTeacher(request);
-  return runPreviewTimetableImport(domain, school, request.auth, request.data, {
-    db: db(),
-    now: () => new Date(),
-  });
+  // A preview can run Vision OCR and an AI call, so it counts against the
+  // caller's daily AI quota like every other AI callable. A rejected file
+  // (invalid-argument) is not refunded: OCR may already have been paid for.
+  // UZ: Preview Vision OCR va AI chaqiruvini ishga tushirishi mumkin, shuning uchun u boshqa
+  // AI callable'lar kabi chaqiruvchining kunlik AI kvotasidan sanaladi. Rad etilgan fayl
+  // (invalid-argument) qaytarilmaydi: OCR uchun allaqachon to'langan bo'lishi mumkin.
+  const uid = request.auth.uid;
+  await enforceAiQuota(uid);
+  try {
+    return await runPreviewTimetableImport(domain, school, request.auth, request.data, {
+      db: db(),
+      now: () => new Date(),
+    });
+  } catch (err) {
+    if (err?.code !== 'invalid-argument') await refundAiQuota(uid).catch(() => {});
+    throw err;
+  }
 });
 
 export const confirmTimetableImport = onCall(SCHOOL_IMPORT_WRITE_OPTS, async (request) => {

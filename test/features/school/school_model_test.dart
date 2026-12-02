@@ -150,6 +150,14 @@ void main() {
     expect(can('u3', 'other@school.test'), isFalse);
     expect(can('u1', 'tanaka@school.test', slot: null, day: ['佐藤', '田中【102】']), isTrue);
     expect(can('u1', 'tanaka@school.test', slot: null, day: ['佐藤']), isFalse);
+    // The whole name must match, as on the server.
+    SchoolSlot of(String teacher) =>
+        SchoolSlot(period: '1', subject: 's', teacher: teacher, room: '', note: '', status: SchoolSlotStatus.normal);
+    expect(can('u1', 'tanaka@school.test', slot: of('小田中')), isFalse);
+    expect(can('u1', 'tanaka@school.test', slot: of('田中花子【102】')), isFalse);
+    expect(can('u1', 'tanaka@school.test', slot: of('佐藤・田中先生')), isTrue);
+    expect(can('u1', 'tanaka@school.test', slot: of('田 中（102）')), isTrue);
+    expect(can('u1', 'tanaka@school.test', slot: null, day: ['小田中']), isFalse);
   });
 
   test('locksStudentClass: first save open, later locked unless allowed', () {

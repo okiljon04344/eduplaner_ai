@@ -22,6 +22,24 @@ function valueToString(v) {
   return ''; // error values etc.
 }
 
+/**
+ * Size caps for reading a sheet cell by cell. A few-KB file with one value in
+ * XFD5000 makes rowCount × columnCount ≈ 82 million getCell calls.
+ * UZ: Varaqni katakma-katak o'qish uchun o'lcham chegaralari. XFD5000 da bitta qiymati
+ * bor bir necha KB'lik fayl rowCount × columnCount ≈ 82 million getCell chaqiruviga olib keladi.
+ */
+export const MAX_SHEET_ROWS = 5000;
+export const MAX_SHEET_COLS = 200;
+
+/** Throws when [ws] is larger than the caps above. */
+// UZ: [ws] yuqoridagi chegaralardan katta bo'lsa xato tashlaydi.
+export function assertSheetSize(ws) {
+  if (ws.rowCount > MAX_SHEET_ROWS || ws.columnCount > MAX_SHEET_COLS) {
+    throw new TimetableParseError(
+      `Worksheet is too large (${ws.rowCount} rows × ${ws.columnCount} columns; max ${MAX_SHEET_ROWS} × ${MAX_SHEET_COLS}).`);
+  }
+}
+
 /** First worksheet -> string[][] (0-indexed). Merged (non-master) and empty cells are ''. */
 // UZ: Birinchi ishchi varaq -> string[][] (0-indekslangan). Birlashtirilgan (master bo'lmagan) va bo'sh kataklar '' bo'ladi.
 export async function xlsxToRows(buffer) {
@@ -29,6 +47,7 @@ export async function xlsxToRows(buffer) {
   await wb.xlsx.load(buffer);
   const ws = wb.worksheets[0];
   if (!ws) return [];
+  assertSheetSize(ws);
   const rows = [];
   for (let r = 1; r <= ws.rowCount; r++) {
     const row = [];

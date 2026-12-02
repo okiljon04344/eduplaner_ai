@@ -3,6 +3,7 @@ import { HttpsError } from 'firebase-functions/https';
 import { logger } from 'firebase-functions';
 import { resolveSchoolDomain } from './sync.js';
 import { isTeacher } from './overrides.js';
+import { staffRef } from './staff.js';
 import { ERROR_REASONS } from '../shared/error_reasons.js';
 
 export const POLICY_SCHEMA_VERSION = 1;
@@ -964,7 +965,10 @@ export async function saveSchoolPolicy(
   await db.runTransaction(async (tx) => {
     const schoolSnap = await tx.get(schoolRef);
     const schoolData = schoolSnap.exists ? (schoolSnap.data() ?? null) : null;
-    if (!schoolData || !(schoolData.admins ?? []).includes(actor?.uid)) {
+    // Admins live in the staff doc; a school not migrated yet still has them here.
+    // UZ: Adminlar xodimlar hujjatida turadi; hali ko'chirilmagan maktabda ular shu yerda.
+    const staffData = (await tx.get(staffRef(db, cleanDomain))).data() ?? {};
+    if (!schoolData || !(staffData.admins ?? schoolData.admins ?? []).includes(actor?.uid)) {
       throw new HttpsError('permission-denied', 'Not a school admin.');
     }
 

@@ -29,8 +29,60 @@ String _weakAreaCacheKey(String locale, DateTime day) => 'weak_area_${locale}_${
 /// UZ: O'rnatilgan va kelajakda bo'lgan paytda [weakAreaProvider] hech qanday `analyzeWeakArea`
 /// chaqiruvini amalga oshirmaydi: xatolikdan so'ng, aks holda har bir topshiriq o'zgarishi funksiya
 /// xato berayotgan vaqtda uni qayta chaqirib (va kunlik AI kvotasini sarflab) yuborar edi.
-DateTime? _weakAreaBackoffUntil;
+/// Held per account: one user's failure must not silence the next user's
+/// analysis on a shared device.
+///
+/// UZ: Har bir hisob uchun alohida saqlanadi: bir foydalanuvchining xatosi umumiy
+/// qurilmada keyingi foydalanuvchining tahlilini to'xtatib qo'ymasligi kerak.
+({String? uid, DateTime until})? _weakAreaBackoffUntil;
 const _weakAreaBackoff = Duration(minutes: 10);
+
+/// `analyzeWeakArea` rejects more than this many subjects.
+///
+/// UZ: `analyzeWeakArea` bundan ko'p fanni rad etadi.
+const maxWeakAreaSubjects = 20;
+
+/// Per-subject totals for `analyzeWeakArea`, sorted by subject. A student
+/// with more than [maxWeakAreaSubjects] subjects sends the ones most likely
+/// to be weak: most overdue first, then most unfinished.
+///
+/// UZ: `analyzeWeakArea` uchun fan bo'yicha yig'indilar, fan nomi bo'yicha tartiblangan.
+/// [maxWeakAreaSubjects] dan ko'p fani bor talaba zaif bo'lishi ehtimoli eng yuqorilarini
+/// yuboradi: avval muddati eng ko'p o'tganlari, so'ng eng ko'p tugallanmaganlari.
+List<Map<String, Object>> weakAreaStats(List<AssignmentModel> assignments, DateTime now) {
+  final statsBySubject = <String, _SubjectStat>{};
+  for (final a in assignments) {
+    final stat = statsBySubject.putIfAbsent(a.subject, () => _SubjectStat());
+    stat.total++;
+    if (a.status == AssignmentStatus.completed) stat.completed++;
+    if (a.status != AssignmentStatus.completed && DateHelper.daysBetween(a.dueDate, now) < 0) stat.overdue++;
+    stat.difficultySum += a.difficulty;
+  }
+  var subjects = statsBySubject.keys.toList()..sort();
+  if (subjects.length > maxWeakAreaSubjects) {
+    int unfinished(String s) => statsBySubject[s]!.total - statsBySubject[s]!.completed;
+    subjects = (List.of(subjects)
+          ..sort((a, b) {
+            final byOverdue = statsBySubject[b]!.overdue.compareTo(statsBySubject[a]!.overdue);
+            if (byOverdue != 0) return byOverdue;
+            final byUnfinished = unfinished(b).compareTo(unfinished(a));
+            return byUnfinished != 0 ? byUnfinished : a.compareTo(b);
+          }))
+        .take(maxWeakAreaSubjects)
+        .toList()
+      ..sort();
+  }
+  return [
+    for (final subject in subjects)
+      {
+        'subject': subject,
+        'totalCount': statsBySubject[subject]!.total,
+        'completedCount': statsBySubject[subject]!.completed,
+        'overdueCount': statsBySubject[subject]!.overdue,
+        'avgDifficulty': statsBySubject[subject]!.difficultySum / statsBySubject[subject]!.total,
+      },
+  ];
+}
 
 /// Removes today's cached study tip and weak-area analysis for [locale] (and
 /// any weak-area failure backoff) so the next provider read hits the server.
@@ -158,32 +210,16 @@ final weakAreaProvider = FutureProvider<String>((ref) async {
   final cacheKey = _weakAreaCacheKey(locate, now);
   final cached = _decodeWeakAreaCache(prefs.getString(cacheKey));
 
-  final statsBySubject = <String, _SubjectStat>{};
-  for (final a in assignments) {
-    final stat = statsBySubject.putIfAbsent(a.subject, () => _SubjectStat());
-    stat.total++;
-    if (a.status == AssignmentStatus.completed) stat.completed++;
-    if (a.status != AssignmentStatus.completed && DateHelper.daysBetween(a.dueDate, now) < 0) stat.overdue++;
-    stat.difficultySum += a.difficulty;
-  }
-
-  final subjects = statsBySubject.keys.toList()..sort();
-  final stats = [
-    for (final subject in subjects)
-      {
-        'subject': subject,
-        'totalCount': statsBySubject[subject]!.total,
-        'completedCount': statsBySubject[subject]!.completed,
-        'overdueCount': statsBySubject[subject]!.overdue,
-        'avgDifficulty': statsBySubject[subject]!.difficultySum / statsBySubject[subject]!.total,
-      },
-  ];
+  final stats = weakAreaStats(assignments, now);
   final sig = jsonEncode(stats);
 
   if (cached != null && cached.sig == sig) return cached.text;
 
-  final backoffUntil = _weakAreaBackoffUntil;
-  if (backoffUntil != null && now.isBefore(backoffUntil)) return cached?.text ?? _fallbackWeakArea;
+  final uid = ref.read(currentUserProvider)?.uid;
+  final backoff = _weakAreaBackoffUntil;
+  if (backoff != null && backoff.uid == uid && now.isBefore(backoff.until)) {
+    return cached?.text ?? _fallbackWeakArea;
+  }
 
   String? analysis;
   try {
@@ -197,7 +233,7 @@ final weakAreaProvider = FutureProvider<String>((ref) async {
     analysis = null;
   }
   if (analysis == null || analysis.isEmpty) {
-    _weakAreaBackoffUntil = DateTime.now().add(_weakAreaBackoff);
+    _weakAreaBackoffUntil = (uid: uid, until: DateTime.now().add(_weakAreaBackoff));
     return cached?.text ?? _fallbackWeakArea;
   }
   await prefs.setString(cacheKey, jsonEncode({'sig': sig, 'text': analysis}));
