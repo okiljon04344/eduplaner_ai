@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { HttpsError } from 'firebase-functions/https';
 import { logger } from 'firebase-functions';
-import { dayDocId, parseTimetableRows, TimetableParseError } from './timetable_xlsx.js';
+import { dayDocId, parseTimetableRows, TimetableParseError, MAX_SHEET_COLS } from './timetable_xlsx.js';
 import { slotsHash } from './diff.js';
 import { isTeacher } from './overrides.js';
 import { getJapaneseHolidayInfo } from './jp_holidays.js';
@@ -895,6 +895,11 @@ export async function parseTimetableImportFile({
     const firstSheet = wb.worksheets[0];
     if (firstSheet.rowCount > MAX_IMPORT_ROWS) {
       bad(`XLSX worksheet exceeds maximum row limit (${MAX_IMPORT_ROWS}).`);
+    }
+    // Every sheet is read cell by cell below, so columns are capped like rows.
+    // UZ: Quyida har bir varaq katakma-katak o'qiladi, shuning uchun ustunlar ham qatorlar kabi cheklanadi.
+    if (wb.worksheets.some((ws) => ws.columnCount > MAX_SHEET_COLS)) {
+      bad(`XLSX worksheet exceeds maximum column limit (${MAX_SHEET_COLS}).`);
     }
 
     // 1) Try EduPlanner's existing school-wide matrix format on the first sheet.

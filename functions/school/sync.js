@@ -1,4 +1,5 @@
 import { HttpsError } from 'firebase-functions/https';
+import { logger } from 'firebase-functions';
 import { xlsxToRows, parseTimetableRows, dayDocId } from './timetable_xlsx.js';
 import { slotsHash, diffDays, describeChange, buildClassMessage } from './diff.js';
 import { reconcileOverrides } from './overrides.js';
@@ -152,16 +153,28 @@ export async function sendAll(sendMulticast, recipients, message, route = '/time
  * UZ: [message] ni bitta sinf talabalariga yoki [course] null bo'lganda butun kursga push qiladi.
  * Tokenlar sonini qaytaradi.
  */
+//
+// Every caller has already written the notice / assignment / timetable when
+// it pushes. A push failure therefore must not fail the call: the teacher
+// would retry and publish everything twice. It is logged and counts as 0.
+// UZ: Har bir chaqiruvchi push qilganda e'lon / topshiriq / jadvalni allaqachon yozib bo'lgan.
+// Shuning uchun push xatosi chaqiruvni yiqitmasligi kerak: o'qituvchi qayta yuborib, hammasini
+// ikki marta e'lon qilardi. Xato log qilinadi va 0 deb hisoblanadi.
 export async function notifyClass(domain, grade, course, message, { db, sendMulticast }, route) {
-  let query = db.collection('users')
-    .where('schoolDomain', '==', domain)
-    .where('grade', '==', String(grade));
-  if (course != null) query = query.where('course', '==', course);
-  const snap = await query.get();
-  const recipients = snap.docs.map((d) => ({ ...recipientOf(d.data()), ref: d.ref })).filter((r) => r.token);
-  if (!recipients.length) return 0;
-  await sendAll(sendMulticast, recipients, message, route);
-  return recipients.length;
+  try {
+    let query = db.collection('users')
+      .where('schoolDomain', '==', domain)
+      .where('grade', '==', String(grade));
+    if (course != null) query = query.where('course', '==', course);
+    const snap = await query.get();
+    const recipients = snap.docs.map((d) => ({ ...recipientOf(d.data()), ref: d.ref })).filter((r) => r.token);
+    if (!recipients.length) return 0;
+    await sendAll(sendMulticast, recipients, message, route);
+    return recipients.length;
+  } catch (err) {
+    logger.error('notifyClass failed', { domain, grade, course, message: String(err?.message ?? '').slice(0, 300) });
+    return 0;
+  }
 }
 
 /** Pushes one class's change summary to its students. Returns the token count. */

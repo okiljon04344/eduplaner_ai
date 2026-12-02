@@ -63,6 +63,24 @@ async function migrateStaff(db, domain) {
  * file bo'yicha har bir o'qishi shu yerdan o'tadi, shuning uchun ajratishdan keyingi birinchi
  * chaqiruv maktabni ko'chiradi.
  */
+/**
+ * Clears `users/{uid}.schoolDomain` when it is still [domain]. A removed test
+ * account otherwise keeps its class: pushes and distributed assignments select
+ * students by that field. Returns whether it changed anything.
+ *
+ * UZ: `users/{uid}.schoolDomain` hali [domain] bo'lsa, uni tozalaydi. Aks holda olib
+ * tashlangan test hisobi o'z sinfida qolib ketadi: push'lar va tarqatilgan topshiriqlar
+ * talabalarni shu maydon bo'yicha tanlaydi. Biror narsa o'zgardimi, shuni qaytaradi.
+ */
+export async function detachFromSchool(db, uid, domain) {
+  const ref = db.collection('users').doc(uid);
+  return db.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).data()?.schoolDomain !== domain) return false;
+    tx.update(ref, { schoolDomain: null });
+    return true;
+  });
+}
+
 export async function loadSchool(db, domain) {
   if (!domain) return null;
   const [schoolSnap, staffSnap] = await Promise.all([

@@ -350,6 +350,11 @@ test('study_groups and ai_reports: only the app payload is accepted', async () =
   const group = { name: 'G', code: 'ABCDEF', ownerId: 'own4', memberIds: ['own4'], createdAt: NOW };
   assert.equal((await write('study_groups/g_ok', t, group)).status, 200);
   assert.equal((await write('study_groups/g_junk', t, { ...group, junk: BIG })).status, 403);
+  // Leaving may only touch membership: not createdAt, not new fields.
+  await seed('study_groups/g_two', { ...group, memberIds: ['own4', 'mate'] });
+  assert.equal((await write('study_groups/g_two', t, { memberIds: ['mate'], junk: BIG }, ['memberIds', 'junk'])).status, 403);
+  assert.equal((await write('study_groups/g_two', t, { memberIds: ['mate'], createdAt: new Date(0) }, ['memberIds', 'createdAt'])).status, 403);
+  assert.equal((await write('study_groups/g_two', t, { memberIds: ['mate'], ownerId: 'mate' }, ['memberIds', 'ownerId'])).status, 200);
   const report = { userId: 'own4', kind: 'chat', botId: 'planner', refId: 'm1', excerpt: 'x', createdAt: NOW };
   assert.equal((await write('ai_reports/r_backdated', t, report)).status, 403);
   // What the app sends: createdAt as a server timestamp (FieldValue.serverTimestamp()).

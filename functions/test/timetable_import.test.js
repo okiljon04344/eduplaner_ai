@@ -1362,3 +1362,24 @@ test('Imports exceeding 400 days chunk confirm and revert across multiple batche
   logger.warn = origLogger.warn;
   logger.error = origLogger.error;
 });
+
+test('XLSX with a far-right cell is rejected before it is read cell by cell', async () => {
+  setupHarness();
+  seedSchool();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Sheet1');
+  ws.getCell(1, 1).value = 'date';
+  ws.getCell(2, 300).value = 'x';
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  await assert.rejects(
+    () => previewTimetableImport.run({
+      auth: adminAuth,
+      data: {
+        grade: 1, course: '農業', fileName: 'wide.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        fileBase64: buf.toString('base64'),
+      },
+    }),
+    (err) => err.code === 'invalid-argument' && /column limit/.test(err.message),
+  );
+});

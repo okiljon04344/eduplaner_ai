@@ -301,6 +301,7 @@ service cloud.firestore {
       //     that grows a group; capping here would only block leaving.
       allow update: if isAuth()
         && request.auth.uid in resource.data.memberIds
+        && changedOnly(['memberIds', 'ownerId'])
         && request.resource.data.name == resource.data.name
         && (request.resource.data.ownerId == resource.data.ownerId
             || (resource.data.ownerId == request.auth.uid

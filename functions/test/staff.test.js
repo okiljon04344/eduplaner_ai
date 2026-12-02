@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSchool } from '../school/staff.js';
+import { detachFromSchool, loadSchool } from '../school/staff.js';
 
 /** Minimal in-memory Firestore: doc get/set and transactions. */
 function fakeDb(seed = {}) {
@@ -16,6 +16,7 @@ function fakeDb(seed = {}) {
     runTransaction: async (fn) => fn({
       get: (r) => r.get(),
       set: (r, data) => { store.set(r.path, data); },
+      update: (r, data) => { store.set(r.path, { ...store.get(r.path), ...data }); },
     }),
   };
 }
@@ -25,6 +26,18 @@ const LEGACY = {
   admins: ['adm'], teachers: ['t@tokyo.ac.jp'],
   teacherProfiles: { 't@tokyo.ac.jp': { name: '大谷' } }, file: { id: 'f1' },
 };
+
+test('detachFromSchool clears only a matching schoolDomain', async () => {
+  const db = fakeDb({
+    'users/t1': { name: 'T', schoolDomain: 'tokyo.ac.jp', grade: '1', course: 'A' },
+    'users/t2': { name: 'U', schoolDomain: 'other.ac.jp' },
+  });
+  assert.equal(await detachFromSchool(db, 't1', 'tokyo.ac.jp'), true);
+  assert.deepEqual(db.store.get('users/t1'), { name: 'T', schoolDomain: null, grade: '1', course: 'A' });
+  assert.equal(await detachFromSchool(db, 't2', 'tokyo.ac.jp'), false);
+  assert.equal(db.store.get('users/t2').schoolDomain, 'other.ac.jp');
+  assert.equal(await detachFromSchool(db, 'missing', 'tokyo.ac.jp'), false);
+});
 
 test('loadSchool returns null for a missing school or an empty domain', async () => {
   assert.equal(await loadSchool(fakeDb(), 'tokyo.ac.jp'), null);

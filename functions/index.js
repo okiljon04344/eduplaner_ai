@@ -58,7 +58,7 @@ import {extractPdfText} from './privacy/pdf_extractor.js';
 import {REDACTABLE_IMAGE_MIMES, redactImageForAi} from './privacy/image_redactor.js';
 import {ERROR_REASONS} from './shared/error_reasons.js';
 import {inflatedZipSize} from './shared/zip_guard.js';
-import {loadSchool, staffRef} from './school/staff.js';
+import {detachFromSchool, loadSchool, staffRef} from './school/staff.js';
 import {
   exchangeCode, refreshAccessToken, getFileMeta, downloadXlsx,
 } from './school/google.js';
@@ -1109,7 +1109,11 @@ export const analyzeAssignmentSubmission = onCall({
 
     return {completionPercent, missingParts, advice, highRedactionWarning};
   } catch (err) {
-    await refundAiQuota(uid).catch(() => {});
+    // A rejected file (invalid-argument) keeps its quota unit, as in
+    // previewTimetableImport: extraction may already have run.
+    // UZ: Rad etilgan fayl (invalid-argument) kvota birligini qaytarib olmaydi,
+    // previewTimetableImport dagidek: ajratib olish allaqachon ishlagan bo'lishi mumkin.
+    if (err?.code !== 'invalid-argument') await refundAiQuota(uid).catch(() => {});
     throw err;
   }
 });
@@ -1426,6 +1430,12 @@ export const setSchoolTester = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
   }
   batch.set(schoolRef, {testers: FieldValue.delete()}, {merge: true});
   await batch.commit();
+  if (add !== true && other === domain) {
+    // The account no longer belongs to the school: take it out of its class.
+    // UZ: Hisob endi maktabga tegishli emas: uni sinfidan chiqaramiz.
+    const user = await getAuth().getUserByEmail(e).catch(() => null);
+    if (user) await detachFromSchool(store, user.uid, domain);
+  }
   return {ok: true};
 });
 
