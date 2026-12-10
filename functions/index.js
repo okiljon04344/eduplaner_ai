@@ -420,6 +420,7 @@ export const deleteAccount = onCall({
       deleteQuery(firestore.collection('timetables').where('userId', '==', uid)),
       deleteQuery(firestore.collection('ai_reports').where('userId', '==', uid)),
       deleteQuery(firestore.collection('ai_chats').doc(uid).collection('messages')),
+      deleteQuery(firestore.collection('users').doc(uid).collection('readStates')),
       // Drop the user from every study group; a group they're the last member
       // of is deleted outright instead of being left orphaned, and if they
       // were the owner, ownership transfers to the first remaining member.

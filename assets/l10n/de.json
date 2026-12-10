@@ -727,5 +727,19 @@
   "tt_import_uploading": "Datei wird analysiert & Vorschau erstellt...",
   "tt_import_used_ai_badge": "Mit KI analysiert (PII maskiert)",
   "tt_import_view_masked": "Maskierten Text anzeigen",
-  "weak_pending_msg": "{subject} hat {n} unfertige Aufgabe(n)."
+  "weak_pending_msg": "{subject} hat {n} unfertige Aufgabe(n).",
+  "notif_center_due_today": "Heute fällig",
+  "notif_center_edited_badge": "Korrigiert",
+  "notif_center_empty_subtitle": "Neue Mitteilungen, Stundenplanänderungen und Fristen erscheinen hier",
+  "notif_center_empty_title": "Keine Benachrichtigungen",
+  "notif_center_filter_change": "Änderungen",
+  "notif_center_filter_deadline": "Fristen",
+  "notif_center_load_error": "Benachrichtigungen konnten nicht geladen werden. Bitte erneut versuchen.",
+  "notif_center_mark_all_confirm_btn": "Als gelesen markieren",
+  "notif_center_mark_all_confirm_msg": "Alle ungelesenen Mitteilungen und Änderungen als gelesen markieren? (Aufgabenfristen bleiben erhalten.)",
+  "notif_center_mark_all_confirm_title": "Alle als gelesen markieren?",
+  "notif_center_mark_all_read": "Alle gelesen",
+  "notif_center_mark_read_error": "Lesestatus konnte nicht gespeichert werden. Bitte erneut versuchen.",
+  "notif_center_read_section": "Gelesen",
+  "notif_center_retry": "Erneut versuchen"
 }

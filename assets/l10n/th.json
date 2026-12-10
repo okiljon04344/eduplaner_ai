@@ -727,5 +727,19 @@
   "tt_import_uploading": "กำลังวิเคราะห์ไฟล์และสร้างตัวอย่าง...",
   "tt_import_used_ai_badge": "วิเคราะห์ด้วย AI (ปิดบังข้อมูลส่วนบุคคลแล้ว)",
   "tt_import_view_masked": "แสดงข้อความที่ปิดบัง",
-  "weak_pending_msg": "{subject} มีงานที่ยังไม่เสร็จ {n} ชิ้น"
+  "weak_pending_msg": "{subject} มีงานที่ยังไม่เสร็จ {n} ชิ้น",
+  "notif_center_due_today": "ครบกำหนดวันนี้",
+  "notif_center_edited_badge": "แก้ไขแล้ว",
+  "notif_center_empty_subtitle": "ประกาศใหม่ การเปลี่ยนแปลงตารางเรียน และกำหนดส่งที่ใกล้ถึงจะแสดงที่นี่",
+  "notif_center_empty_title": "ไม่มีการแจ้งเตือน",
+  "notif_center_filter_change": "การเปลี่ยนแปลง",
+  "notif_center_filter_deadline": "กำหนดส่ง",
+  "notif_center_load_error": "ไม่สามารถโหลดการแจ้งเตือนได้ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+  "notif_center_mark_all_confirm_btn": "ทำเครื่องหมายว่าอ่านแล้ว",
+  "notif_center_mark_all_confirm_msg": "ทำเครื่องหมายประกาศและการเปลี่ยนแปลงที่ยังไม่ได้อ่านทั้งหมดว่าอ่านแล้วหรือไม่? (กำหนดส่งงานจะยังคงอยู่)",
+  "notif_center_mark_all_confirm_title": "ทำเครื่องหมายทั้งหมดว่าอ่านแล้ว?",
+  "notif_center_mark_all_read": "อ่านทั้งหมดแล้ว",
+  "notif_center_mark_read_error": "ไม่สามารถบันทึกสถานะการอ่านได้ โปรดลองอีกครั้ง",
+  "notif_center_read_section": "อ่านแล้ว",
+  "notif_center_retry": "ลองอีกครั้ง"
 }

@@ -100,6 +100,7 @@ class AssignmentModel with _$AssignmentModel {
     required String subject,
     String? description,
     required DateTime dueDate,
+    @Default(true) bool hasDueDate,
     required AssignmentStatus status,
     @Default(1) int difficulty,
     @Default(0.0) double progress,
@@ -116,13 +117,15 @@ class AssignmentModel with _$AssignmentModel {
 
   factory AssignmentModel.fromFirestore(DocumentSnapshot doc) {
     final d = doc.data() as Map<String, dynamic>? ?? {};
+    final dueTs = d['dueDate'] as Timestamp?;
     return AssignmentModel(
       id: doc.id,
       userId: d['userId'] as String? ?? '',
       title: d['title'] as String? ?? '',
       subject: d['subject'] as String? ?? '',
       description: d['description'] as String?,
-      dueDate: (d['dueDate'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      dueDate: dueTs?.toDate() ?? DateTime.now(),
+      hasDueDate: dueTs != null,
       status: AssignmentStatus.fromString(d['status'] as String? ?? 'notStarted'),
       difficulty: (d['difficulty'] as num?)?.toInt() ?? 1,
       progress: (d['progress'] as num?)?.toDouble() ?? 0.0,

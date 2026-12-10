@@ -6,6 +6,11 @@ import 'package:edu_planner_ai/features/assignments/providers/assignments_provid
 import 'package:edu_planner_ai/features/auth/models/user_model.dart';
 import 'package:edu_planner_ai/features/auth/providers/auth_provider.dart';
 import 'package:edu_planner_ai/features/home/widgets/greeting_header.dart';
+import 'package:edu_planner_ai/features/notifications/models/notification_item.dart';
+import 'package:edu_planner_ai/features/notifications/providers/notifications_provider.dart';
+import 'package:edu_planner_ai/features/school/models/school.dart';
+import 'package:edu_planner_ai/features/school/models/school_notice.dart';
+import 'package:edu_planner_ai/features/school/school_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,22 +26,25 @@ String _greeting(String name) =>
 Widget _harness({
   required UserModel? user,
   required List<AssignmentModel> assignments,
+  List<SchoolNotice> notices = const [],
+  List<SchoolChange> changes = const [],
+  Map<String, ReadStateEntry> readStates = const {},
 }) {
   return ProviderScope(
     overrides: [
-      // Short-circuit auth: skip AuthRepository (which would touch
-      // FirebaseAuth.instance during construction).
       authStateProvider.overrideWith((_) => Stream<UserModel?>.value(user)),
-      // Short-circuit the assignments stream: no Firestore call, and no need
-      // to fake the repository at all for the count-based badge.
       assignmentsStreamProvider.overrideWith((_) => Stream.value(assignments)),
-      // Fixed 09:00 so the greeting key is deterministic (morning).
+      readStatesProvider.overrideWith((_) => Stream.value(readStates)),
+      readStatesMigrationProvider.overrideWithValue(null),
+      schoolClassProvider.overrideWithValue((grade: 1, course: 'IT')),
+      schoolInfoProvider.overrideWith((_) => Stream.value(null)),
+      schoolNoticesProvider.overrideWith((_) => Stream.value(notices)),
+      schoolChangesProvider.overrideWith((_) => Stream.value(changes)),
       minuteTickProvider.overrideWith((_) => Stream.value(_now)),
+      todayProvider.overrideWith((_) => Stream.value(DateTime(2026, 10, 29))),
     ],
     child: const MaterialApp(
       home: Scaffold(
-        // GreetingHeader lives inside a hero container in production; wrap in
-        // a fixed-height SizedBox so its Row layout has bounded width.
         body: Padding(
           padding: EdgeInsets.all(16),
           child: SizedBox(width: 400, child: GreetingHeader()),
@@ -71,28 +79,73 @@ void main() {
     expect(find.text(_greeting(AppStrings.t('home_guest'))), findsOneWidget);
   });
 
-  testWidgets('bell has no dot when nothing is urgent', (tester) async {
+  testWidgets('bell has no badge when unread count is 0', (tester) async {
     await tester.pumpWidget(_harness(
       user: buildUser(),
       assignments: [
-        // due 30 days out -> not urgent
-        buildAssignment(dueDate: DateTime.now().add(const Duration(days: 30))),
+        buildAssignment(dueDate: DateTime(2026, 11, 29)),
       ],
     ));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
-    expect(find.byKey(const ValueKey('urgent-dot')), findsNothing);
+    expect(find.byKey(const ValueKey('unread-badge')), findsNothing);
   });
 
-  testWidgets('bell shows a dot when an assignment is due soon', (tester) async {
+  testWidgets('bell shows exact unread count across notices, changes, and deadlines',
+      (tester) async {
     await tester.pumpWidget(_harness(
       user: buildUser(),
-      assignments: [buildAssignment(dueDate: DateTime.now().add(const Duration(days: 1)))],
+      assignments: [
+        buildAssignment(id: 'a1', dueDate: DateTime(2026, 10, 30)),
+        buildAssignment(id: 'a2', dueDate: DateTime(2026, 10, 27)), // -2d overdue
+      ],
+      notices: [
+        SchoolNotice(
+          id: 'n1',
+          grade: 1,
+          course: 'IT',
+          title: '未読連絡',
+          createdAt: DateTime(2026, 10, 29, 8),
+        ),
+      ],
+      changes: [
+        SchoolChange(
+          date: '2026-10-30',
+          period: '1',
+          subject: '数学',
+          what: '休講',
+          at: DateTime(2026, 10, 29, 7),
+        ),
+      ],
     ));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('urgent-dot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('unread-badge')), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+  });
+
+  testWidgets('bell badge caps display at 99+ when unread count exceeds 99',
+      (tester) async {
+    final manyNotices = [
+      for (var i = 0; i < 105; i++)
+        SchoolNotice(
+          id: 'n_$i',
+          grade: 1,
+          course: 'IT',
+          title: '連絡$i',
+          createdAt: DateTime(2026, 10, 29, 8),
+        ),
+    ];
+    await tester.pumpWidget(_harness(
+      user: buildUser(),
+      assignments: const [],
+      notices: manyNotices,
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('unread-badge')), findsOneWidget);
+    expect(find.text('99+'), findsOneWidget);
   });
 
   testWidgets('renders cleanly in both dark and light themes', (tester) async {

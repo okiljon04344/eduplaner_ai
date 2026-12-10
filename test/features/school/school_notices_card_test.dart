@@ -1,4 +1,6 @@
 import 'package:edu_planner_ai/core/theme/app_colors.dart';
+import 'package:edu_planner_ai/features/notifications/models/notification_item.dart';
+import 'package:edu_planner_ai/features/notifications/providers/notifications_provider.dart';
 import 'package:edu_planner_ai/features/school/models/school_notice.dart';
 import 'package:edu_planner_ai/features/school/school_providers.dart';
 import 'package:edu_planner_ai/features/school/widgets/school_notices_card.dart';
@@ -6,29 +8,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-class FakeSeenNoticesNotifier extends SeenNoticesNotifier {
-  final Set<String> _initial;
-  FakeSeenNoticesNotifier([this._initial = const {}]);
-
-  @override
-  Set<String> build() => _initial;
-
-  @override
-  Future<void> markSeen(String id) async {
-    state = {...state, id};
-  }
-}
 
 Widget _buildCardApp({
   required List<SchoolNotice> notices,
-  Set<String> seenIds = const {},
+  Map<String, ReadStateEntry> readStates = const {},
 }) =>
     ProviderScope(
       overrides: [
         myNoticesProvider.overrideWithValue(notices),
-        seenNoticesProvider.overrideWith(() => FakeSeenNoticesNotifier(seenIds)),
+        readStatesProvider.overrideWith((_) => Stream.value(readStates)),
       ],
       child: const MaterialApp(
         home: Scaffold(
@@ -44,7 +32,6 @@ void main() {
 
   setUp(() {
     AppColors.applyBrightness(Brightness.dark);
-    SharedPreferences.setMockInitialValues({'seen_notice_ids': <String>[]});
   });
 
   testWidgets('SchoolNoticesCard renders nothing for an empty list', (tester) async {
@@ -86,22 +73,13 @@ void main() {
     await tester.pumpWidget(_buildCardApp(notices: notices));
     await tester.pumpAndSettle();
 
-    // Card header
     expect(find.text('お知らせ'), findsOneWidget);
     expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
-
-    // Both notice titles are displayed
     expect(find.text('明日は台風のため自宅待機'), findsOneWidget);
     expect(find.text('持ち物連絡'), findsOneWidget);
-
-    // Urgent badge appears only once (for the urgent notice)
     expect(find.byType(UrgentBadge), findsOneWidget);
     expect(find.text('緊急'), findsOneWidget);
-
-    // Exactly 2 notice rows
     expect(find.byType(NoticeRow), findsNWidgets(2));
-
-    // The 掲示板 link is always there: it is the way to older notices.
     expect(find.text('すべて見る'), findsOneWidget);
   });
 
@@ -118,23 +96,59 @@ void main() {
     expect(find.text('すべて見る'), findsOneWidget);
   });
 
-  testWidgets('marks unread notices based on seenNoticesProvider', (tester) async {
+  testWidgets('marks unread notices based on readStatesProvider including editedAt > readAt',
+      (tester) async {
     final notices = [
-      const SchoolNotice(id: 'seen_1', grade: 1, title: '既読のお知らせ'),
-      const SchoolNotice(id: 'unseen_1', grade: 1, title: '未読のお知らせ'),
+      SchoolNotice(
+        id: 'seen_1',
+        grade: 1,
+        title: '既読のお知らせ',
+        createdAt: DateTime(2026, 11, 10, 8, 0),
+      ),
+      SchoolNotice(
+        id: 'edited_1',
+        grade: 1,
+        title: '訂正されたお知らせ',
+        createdAt: DateTime(2026, 11, 10, 8, 0),
+        editedAt: DateTime(2026, 11, 10, 12, 0),
+      ),
+      SchoolNotice(
+        id: 'unseen_1',
+        grade: 1,
+        title: '未読のお知らせ',
+        createdAt: DateTime(2026, 11, 10, 8, 0),
+      ),
     ];
 
-    await tester.pumpWidget(_buildCardApp(notices: notices, seenIds: {'seen_1'}));
+    await tester.pumpWidget(_buildCardApp(
+      notices: notices,
+      readStates: {
+        noticeReadStateId('seen_1'): ReadStateEntry(
+          id: noticeReadStateId('seen_1'),
+          type: 'notice',
+          readAt: DateTime(2026, 11, 10, 9, 0),
+        ),
+        noticeReadStateId('edited_1'): ReadStateEntry(
+          id: noticeReadStateId('edited_1'),
+          type: 'notice',
+          readAt: DateTime(2026, 11, 10, 9, 0),
+        ),
+      },
+    ));
     await tester.pumpAndSettle();
 
     final seenRow = tester.widget<NoticeRow>(
       find.byWidgetPredicate((w) => w is NoticeRow && w.notice.id == 'seen_1'),
+    );
+    final editedRow = tester.widget<NoticeRow>(
+      find.byWidgetPredicate((w) => w is NoticeRow && w.notice.id == 'edited_1'),
     );
     final unseenRow = tester.widget<NoticeRow>(
       find.byWidgetPredicate((w) => w is NoticeRow && w.notice.id == 'unseen_1'),
     );
 
     expect(seenRow.unread, isFalse);
+    expect(editedRow.unread, isTrue);
     expect(unseenRow.unread, isTrue);
   });
 }

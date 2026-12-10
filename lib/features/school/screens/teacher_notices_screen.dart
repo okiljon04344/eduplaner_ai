@@ -4,16 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:toastification/toastification.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../core/providers/clock_provider.dart';
 import '../../../core/services/functions_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/date_helper.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../models/school.dart';
 import '../models/school_notice.dart';
 import '../school_providers.dart';
+import '../widgets/day_group_card.dart';
 import '../widgets/school_notices_card.dart';
 import '../widgets/teacher_scaffold.dart';
+import 'board_screen.dart';
 
 const _kMaxTitle = 60;
 const _kMaxBody = 1000;
@@ -52,7 +56,9 @@ class TeacherNoticesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final info = ref.watch(schoolInfoProvider).valueOrNull;
     final role = ref.watch(schoolRoleProvider);
+    final today = ref.watch(todayProvider).valueOrNull ?? DateTime.now();
     final notices = ref.watch(schoolNoticesProvider).valueOrNull ?? const <SchoolNotice>[];
+    final dayGroups = groupNoticesByDay(notices, today: today);
     final isDesktop = MediaQuery.sizeOf(context).width >= 1100;
 
     final sentList = <Widget>[
@@ -65,10 +71,21 @@ class TeacherNoticesScreen extends ConsumerWidget {
           child: Text(AppStrings.t('notice_empty'),
               style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
         ),
-      for (final n in notices)
-        _SentNotice(
-          notice: n,
-          canDelete: role.admin || n.createdBy == FirebaseAuth.instance.currentUser?.uid,
+      for (final g in dayGroups)
+        DayGroupCard(
+          label: g.day == null
+              ? AppStrings.t('due_today')
+              : formatBoardDay(g.day!),
+          count: g.items.length,
+          isToday: g.day == null || DateHelper.daysBetween(g.day!, today) == 0,
+          children: [
+            for (final n in g.items)
+              _SentNotice(
+                notice: n,
+                canDelete: role.admin ||
+                    n.createdBy == FirebaseAuth.instance.currentUser?.uid,
+              ),
+          ],
         ),
     ];
 
@@ -370,14 +387,8 @@ class _SentNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reads = ref.watch(noticeReadCountProvider(notice.id)).valueOrNull ?? 0;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-      decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardStroke),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -396,7 +407,7 @@ class _SentNotice extends ConsumerWidget {
                 ]),
                 const SizedBox(height: 4),
                 Text(
-                  [noticeTargetLabel(notice.grade, notice.course), noticeTags(notice), noticeTime(notice.createdAt)]
+                  [noticeTargetLabel(notice.grade, notice.course), noticeTags(notice), noticeTimeOnly(notice.createdAt)]
                       .where((s) => s.isNotEmpty)
                       .join(' · '),
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary),

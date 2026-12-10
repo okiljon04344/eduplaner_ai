@@ -106,3 +106,6 @@ graphify*
 .cache/
 .remotion/
 promo_video/
+
+# Video/promo work stays out of git (large rendered frames).
+promo/

@@ -121,6 +121,18 @@ service cloud.firestore {
         'aiFileConsentVersion', 'createdAt', 'fcmToken', 'language'];
     }
 
+    // Per-user read states for the Notification Center (synced across mobile
+    // and Flutter Web). Strictly owned by the user; type and server timestamp
+    // are enforced on both create and update.
+    match /users/{userId}/readStates/{itemId} {
+      allow read, delete: if isAuth() && isOwner(userId);
+      allow create, update: if isAuth() && isOwner(userId)
+        && itemId.size() > 0 && itemId.size() <= 180
+        && request.resource.data.keys().hasOnly(['type', 'readAt'])
+        && request.resource.data.type in ['notice', 'change']
+        && request.resource.data.readAt == request.time;
+    }
+
     function nonEmpty(v) {
       return v is string && v.size() > 0;
     }

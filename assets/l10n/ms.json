@@ -727,5 +727,19 @@
   "tt_import_uploading": "Menganalisis fail & membina pratonton...",
   "tt_import_used_ai_badge": "Dihurai dengan AI (PII bertopeng)",
   "tt_import_view_masked": "Tunjuk teks bertopeng",
-  "weak_pending_msg": "{subject} mempunyai {n} tugasan yang belum selesai."
+  "weak_pending_msg": "{subject} mempunyai {n} tugasan yang belum selesai.",
+  "notif_center_due_today": "Tarikh akhir hari ini",
+  "notif_center_edited_badge": "Dikemas kini",
+  "notif_center_empty_subtitle": "Pengumuman baharu, perubahan jadual, dan tarikh akhir terdekat akan dipaparkan di sini",
+  "notif_center_empty_title": "Tiada pemberitahuan",
+  "notif_center_filter_change": "Perubahan",
+  "notif_center_filter_deadline": "Tarikh akhir",
+  "notif_center_load_error": "Tidak dapat memuatkan pemberitahuan. Semak sambungan dan cuba lagi.",
+  "notif_center_mark_all_confirm_btn": "Tanda dibaca",
+  "notif_center_mark_all_confirm_msg": "Tandakan semua pengumuman dan perubahan jadual belum dibaca sebagai dibaca? (Tarikh akhir tugasan akan kekal.)",
+  "notif_center_mark_all_confirm_title": "Tanda semua sebagai dibaca?",
+  "notif_center_mark_all_read": "Tanda semua dibaca",
+  "notif_center_mark_read_error": "Gagal menyimpan status dibaca. Sila cuba lagi.",
+  "notif_center_read_section": "Dibaca",
+  "notif_center_retry": "Cuba lagi"
 }

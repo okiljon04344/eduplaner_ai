@@ -728,5 +728,19 @@
   "tt_import_uploading": "Fayl tahlil qilinmoqda...",
   "tt_import_used_ai_badge": "AI tahlili (shaxsiy ma'lumot maskalangan)",
   "tt_import_view_masked": "Maskalangan matnni ko'rsatish",
-  "weak_pending_msg": "{subject} fanida {n} ta tugallanmagan vazifa bor."
+  "weak_pending_msg": "{subject} fanida {n} ta tugallanmagan vazifa bor.",
+  "notif_center_due_today": "Bugun muddati",
+  "notif_center_edited_badge": "Tuzatish bor",
+  "notif_center_empty_subtitle": "Yangi e'lonlar, dars o'zgarishlari va yaqin muddatlar shu yerda ko'rinadi",
+  "notif_center_empty_title": "Bildirishnomalar yo'q",
+  "notif_center_filter_change": "O'zgarishlar",
+  "notif_center_filter_deadline": "Muddatlar",
+  "notif_center_load_error": "Bildirishnomalarni yuklab bo'lmadi. Aloqani tekshirib qayta urinib ko'ring",
+  "notif_center_mark_all_confirm_btn": "O'qilgan qilish",
+  "notif_center_mark_all_confirm_msg": "Barcha o'qilmagan e'lon va dars o'zgarishlari o'qilgan deb belgilansinmi? (Vazifa muddatlari qoladi)",
+  "notif_center_mark_all_confirm_title": "Barchasini o'qilgan qilasizmi?",
+  "notif_center_mark_all_read": "Barchasini o'qilgan qilish",
+  "notif_center_mark_read_error": "O'qilgan holatini saqlab bo'lmadi. Qayta urinib ko'ring",
+  "notif_center_read_section": "O'qilgan",
+  "notif_center_retry": "Qayta urinish"
 }

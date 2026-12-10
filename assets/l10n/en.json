@@ -727,5 +727,19 @@
   "tt_import_uploading": "Analyzing file & building preview...",
   "tt_import_used_ai_badge": "Parsed with AI (PII masked)",
   "tt_import_view_masked": "Show masked text",
-  "weak_pending_msg": "{subject} has {n} incomplete assignment(s)."
+  "weak_pending_msg": "{subject} has {n} incomplete assignment(s).",
+  "notif_center_due_today": "Due today",
+  "notif_center_edited_badge": "Updated",
+  "notif_center_empty_subtitle": "New notices, class changes, and upcoming deadlines will appear here",
+  "notif_center_empty_title": "No notifications",
+  "notif_center_filter_change": "Changes",
+  "notif_center_filter_deadline": "Deadlines",
+  "notif_center_load_error": "Could not load notifications. Check your connection and try again.",
+  "notif_center_mark_all_confirm_btn": "Mark read",
+  "notif_center_mark_all_confirm_msg": "Mark all unread notices and schedule changes as read? (Assignment deadlines will remain.)",
+  "notif_center_mark_all_confirm_title": "Mark all as read?",
+  "notif_center_mark_all_read": "Mark all read",
+  "notif_center_mark_read_error": "Failed to save read status. Please try again.",
+  "notif_center_read_section": "Read",
+  "notif_center_retry": "Retry"
 }

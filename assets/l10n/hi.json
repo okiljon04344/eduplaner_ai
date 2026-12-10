@@ -727,5 +727,19 @@
   "tt_import_uploading": "फ़ाइल का विश्लेषण और पूर्वावलोकन बन रहा है...",
   "tt_import_used_ai_badge": "AI से पार्स किया गया (PII मास्क)",
   "tt_import_view_masked": "मास्क किया गया पाठ दिखाएं",
-  "weak_pending_msg": "{subject} में {n} अधूरे असाइनमेंट हैं।"
+  "weak_pending_msg": "{subject} में {n} अधूरे असाइनमेंट हैं।",
+  "notif_center_due_today": "आज अंतिम तिथि",
+  "notif_center_edited_badge": "संशोधित",
+  "notif_center_empty_subtitle": "नई सूचनाएं, कक्षा परिवर्तन और नजदीकी समय सीमा यहां दिखाई देगी",
+  "notif_center_empty_title": "कोई सूचना नहीं",
+  "notif_center_filter_change": "परिवर्तन",
+  "notif_center_filter_deadline": "समय सीमा",
+  "notif_center_load_error": "सूचनाएं लोड नहीं हो सकीं। कनेक्शन जांचें और फिर प्रयास करें।",
+  "notif_center_mark_all_confirm_btn": "पढ़ा चिह्नित करें",
+  "notif_center_mark_all_confirm_msg": "क्या सभी अपठित सूचनाएं और कक्षा परिवर्तन पढ़े गए चिह्नित करें? (असाइनमेंट की समय सीमा बनी रहेगी।)",
+  "notif_center_mark_all_confirm_title": "सभी को पढ़ा चिह्नित करें?",
+  "notif_center_mark_all_read": "सभी को पढ़ा करें",
+  "notif_center_mark_read_error": "पढ़ा स्थिति सहेजने में विफल। कृपया पुनः प्रयास करें।",
+  "notif_center_read_section": "पढ़ा गया",
+  "notif_center_retry": "पुनः प्रयास करें"
 }

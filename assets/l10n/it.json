@@ -727,5 +727,19 @@
   "tt_import_uploading": "Analisi file e creazione anteprima...",
   "tt_import_used_ai_badge": "Analizzato con AI (PII mascherati)",
   "tt_import_view_masked": "Mostra testo mascherato",
-  "weak_pending_msg": "{subject} ha {n} compito/i incompleto/i."
+  "weak_pending_msg": "{subject} ha {n} compito/i incompleto/i.",
+  "notif_center_due_today": "Scade oggi",
+  "notif_center_edited_badge": "Corretto",
+  "notif_center_empty_subtitle": "Qui appariranno nuovi avvisi, modifiche alle lezioni e scadenze imminenti",
+  "notif_center_empty_title": "Nessuna notifica",
+  "notif_center_filter_change": "Modifiche",
+  "notif_center_filter_deadline": "Scadenze",
+  "notif_center_load_error": "Impossibile caricare le notifiche. Controlla la connessione e riprova.",
+  "notif_center_mark_all_confirm_btn": "Segna come letto",
+  "notif_center_mark_all_confirm_msg": "Segnare come letti tutti gli avvisi e le modifiche non letti? (Le scadenze dei compiti rimarranno.)",
+  "notif_center_mark_all_confirm_title": "Segnare tutto come letto?",
+  "notif_center_mark_all_read": "Segna tutto letto",
+  "notif_center_mark_read_error": "Impossibile salvare lo stato di lettura. Riprova.",
+  "notif_center_read_section": "Letti",
+  "notif_center_retry": "Riprova"
 }

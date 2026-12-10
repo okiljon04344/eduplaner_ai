@@ -8,6 +8,7 @@ import '../../../core/providers/clock_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/utils/date_helper.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../notifications/models/notification_item.dart';
 import '../models/assignment_model.dart';
 
 /// Mirrors the server-side cap in `functions/index.js`'s
@@ -125,24 +126,15 @@ final upcomingAssignmentsProvider = Provider<List<AssignmentModel>>((ref) {
   return upcoming.take(3).toList();
 });
 
-/// How many incomplete assignments are overdue or due within the next 3 days.
+/// How many incomplete assignments with an explicit due date are recently
+/// overdue (`-7..-1` days) or due within the next 3 days (`0..3` days).
 ///
-/// Used to show an urgent badge count in the nav bar.
-///
-/// UZ: Muddati o'tgan yoki keyingi 3 kun ichida bajarilishi kerak bo'lgan tugallanmagan topshiriqlar soni.
-///
-/// Navigatsiya panelida shoshilinch nishon (badge) sonini ko'rsatish uchun foydalaniladi.
+/// Matches the Notification Center's deadline rule (`isDeadlineNotification`)
+/// and uses [todayProvider] so the home stat card and bell badge always agree.
 final urgentAssignmentsCountProvider = Provider<int>((ref) {
   final all = ref.watch(assignmentsStreamProvider).valueOrNull ?? [];
-  // Rebuilds at midnight: "this week" and "due in 3 days" depend on today.
-  // UZ: Yarim tunda qayta quriladi: "shu hafta" va "3 kun ichida" bugungi kunga bog'liq.
-  ref.watch(todayProvider);
-  final now = DateTime.now();
-  return all
-      .where((a) =>
-          a.status != AssignmentStatus.completed &&
-          DateHelper.daysBetween(a.dueDate, now) <= 3)
-      .length;
+  final today = ref.watch(todayProvider).valueOrNull ?? DateTime.now();
+  return all.where((a) => isDeadlineNotification(a, today)).length;
 });
 
 /// Handles all assignment write operations and AI-check integration.

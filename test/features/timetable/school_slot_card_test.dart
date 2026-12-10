@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'package:edu_planner_ai/core/l10n/app_strings.dart';
+import 'package:edu_planner_ai/core/providers/app_providers.dart';
+import 'package:edu_planner_ai/core/providers/clock_provider.dart';
 import 'package:edu_planner_ai/core/theme/app_colors.dart';
+import 'package:edu_planner_ai/features/auth/providers/auth_provider.dart';
+import 'package:edu_planner_ai/features/notifications/models/notification_item.dart';
+import 'package:edu_planner_ai/features/notifications/repositories/read_states_repository.dart';
 import 'package:edu_planner_ai/features/school/models/school.dart';
 import 'package:edu_planner_ai/features/school/school_providers.dart';
-import 'package:edu_planner_ai/core/providers/clock_provider.dart';
 import 'package:edu_planner_ai/features/timetable/models/class_model.dart';
 import 'package:edu_planner_ai/features/timetable/screens/timetable_screen.dart';
 import 'package:edu_planner_ai/features/timetable/providers/timetable_provider.dart';
@@ -15,6 +20,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../support/fakes.dart';
+
+class _InMemoryReadStatesRepo extends ReadStatesRepository {
+  final _ctrl = StreamController<Map<String, ReadStateEntry>>.broadcast();
+  final Map<String, ReadStateEntry> _data = {};
+
+  @override
+  Stream<Map<String, ReadStateEntry>> watchReadStates(String uid) async* {
+    yield Map.of(_data);
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<void> markAllRead({
+    required String uid,
+    required List<ReadStateWrite> writes,
+  }) async {
+    for (final w in writes) {
+      _data[w.itemId] = ReadStateEntry(
+        id: w.itemId,
+        type: w.type,
+        readAt: DateTime(2026, 10, 27, 9),
+      );
+    }
+    _ctrl.add(Map.of(_data));
+  }
+
+  void dispose() => _ctrl.close();
+}
 
 const _p12 =
     SchoolPeriod(key: '1-2', label: '1・2限', start: (9, 0), end: (12, 10));
@@ -174,6 +208,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.textContaining('新しい')).dy,
         lessThan(tester.getTopLeft(find.textContaining('古い')).dy));
+    expect(find.text('10月29日（木）'), findsOneWidget);
+    expect(find.text('10月28日（水）'), findsOneWidget);
+  });
+
+  test('groupChangesByDay groups same-day changes and orders by period within a day', () {
+    final groups = groupChangesByDay([
+      SchoolChange(
+          date: '2026-10-28',
+          period: '4',
+          subject: '英語',
+          what: '休講',
+          at: DateTime(2026, 10, 27, 10)),
+      SchoolChange(
+          date: '2026-10-28',
+          period: '1-2',
+          subject: '数学',
+          what: 'A101→B202',
+          at: DateTime(2026, 10, 27, 9)),
+      SchoolChange(
+          date: '2026-10-29',
+          period: '3',
+          subject: '物理',
+          what: '補講',
+          at: DateTime(2026, 10, 26, 15)),
+    ]);
+    expect(groups.length, 2);
+    expect(groups[0].dateKey, '2026-10-28');
+    expect(groups[0].items.map((c) => c.period), ['1-2', '4']);
+    expect(groups[1].dateKey, '2026-10-29');
+    expect(groups[1].items.map((c) => c.period), ['3']);
   });
 
   testWidgets(
@@ -215,6 +279,8 @@ void main() {
 
   testWidgets('home banner shows the newest change until opened',
       (tester) async {
+    final repo = _InMemoryReadStatesRepo();
+    addTearDown(repo.dispose);
     final changes = [
       SchoolChange(
           date: '2026-10-29',
@@ -223,20 +289,21 @@ void main() {
           what: '休講',
           at: DateTime(2026, 10, 27)),
     ];
-    await tester.pumpWidget(_app(const SchoolChangesBanner(),
-        overrides: _schoolOverrides(changes: changes)));
+    await tester.pumpWidget(_app(const SchoolChangesBanner(), overrides: [
+      ..._schoolOverrides(changes: changes),
+      authStateProvider.overrideWith((_) => Stream.value(buildUser(uid: 'stu1'))),
+      schoolDomainProvider.overrideWithValue(null),
+      schoolRoleProvider.overrideWithValue((teacher: false, admin: false)),
+      readStatesRepositoryProvider.overrideWithValue(repo),
+    ]));
     await tester.pumpAndSettle();
     expect(find.textContaining('理科'), findsOneWidget);
 
     await tester.tap(find.byType(SchoolChangesBanner));
     await tester.pumpAndSettle();
     expect(find.text('最近の変更'), findsWidgets); // bottom sheet with the full list
-    expect(
-        (await SharedPreferences.getInstance())
-            .getInt('school_changes_seen_at'),
-        isNotNull);
 
-    // Dismiss the sheet; the banner hides because nothing is newer than seen_at.
+    // Dismiss the sheet; the banner hides because the change is now in readStates.
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.byType(SchoolChangesBanner), findsOneWidget);

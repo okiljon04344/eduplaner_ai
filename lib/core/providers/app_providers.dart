@@ -3,6 +3,7 @@ import '../../features/ai_chat/repositories/chat_repository.dart';
 import '../../features/assignments/repositories/assignments_repository.dart';
 import '../../features/auth/repositories/auth_repository.dart';
 import '../../features/groups/repositories/groups_repository.dart';
+import '../../features/notifications/repositories/read_states_repository.dart';
 import '../../features/quiz/repositories/quiz_repository.dart';
 import '../../features/school/school_repository.dart';
 import '../../features/timetable/repositories/timetable_repository.dart';
@@ -74,3 +75,6 @@ final quizRepositoryProvider = Provider<QuizRepository>((_) => QuizRepository())
 ///
 /// UZ: Server bilan sinxronlangan maktab dars jadvallarini o'qiydigan [SchoolRepository] ni taqdim etadi.
 final schoolRepositoryProvider = Provider<SchoolRepository>((_) => SchoolRepository());
+
+/// Provides the [ReadStatesRepository] that manages `users/{uid}/readStates`.
+final readStatesRepositoryProvider = Provider<ReadStatesRepository>((_) => ReadStatesRepository());

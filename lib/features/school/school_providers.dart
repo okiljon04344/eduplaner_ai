@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/clock_provider.dart';
 import '../../core/services/notification_service.dart';
@@ -190,51 +188,6 @@ final assignmentProgressProvider = StreamProvider.autoDispose
   if (domain == null) return Stream.value(const []);
   return ref.watch(schoolRepositoryProvider).watchAssignmentProgress(domain, sourceId);
 });
-
-/// Ids of notices this device has opened (unread dot). Local only: the
-/// teacher-side 既読 count lives in RTDB.
-///
-/// UZ: Ushbu qurilma ochgan bildirishnomalar identifikatorlari (o'qilmaganlik nuqtasi).
-/// Faqat lokal: o'qituvchi tomonidagi 既読 hisobi RTDB da saqlanadi.
-class SeenNoticesNotifier extends Notifier<Set<String>> {
-  static const _key = 'seen_notice_ids';
-  static const _max = 100;
-
-  @override
-  Set<String> build() {
-    unawaited(_load());
-    return const {};
-  }
-
-  Future<void> _load() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      state = {...state, ...prefs.getStringList(_key) ?? const []};
-    } catch (e) {
-      debugPrint('Seen notices load failed: $e');
-    }
-  }
-
-  Future<void> markSeen(String id) async {
-    if (state.contains(id)) return;
-    final next = [...state, id];
-    // ponytail: drops the oldest-inserted ids past 100; notices list is 30.
-    // UZ: ponytail: 100 tadan oshganda eng eski kiritilgan id larni tashlaydi; bildirishnomalar ro'yxati 30 ta.
-    state = next.skip(next.length > _max ? next.length - _max : 0).toSet();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_key, state.toList());
-    } catch (e) {
-      debugPrint('Seen notices save failed: $e');
-    }
-  }
-}
-
-/// Provides and persists the set of school notice IDs marked as read by the user.
-///
-/// UZ: Foydalanuvchi tomonidan o'qilgan deb belgilangan maktab bildirishnomalari id lari
-/// to'plamini taqdim etadi va saqlaydi.
-final seenNoticesProvider = NotifierProvider<SeenNoticesNotifier, Set<String>>(SeenNoticesNotifier.new);
 
 /// Teacher/admin role of the signed-in user in their school (§5.3).
 ///

@@ -727,5 +727,19 @@
   "tt_import_uploading": "Sinusuri ang file at gumagawa ng preview...",
   "tt_import_used_ai_badge": "Sinuri gamit ang AI (nakamaskara ang PII)",
   "tt_import_view_masked": "Ipakita ang nakamaskarang teksto",
-  "weak_pending_msg": "Ang {subject} ay may {n} hindi pang tapos na gawain."
+  "weak_pending_msg": "Ang {subject} ay may {n} hindi pang tapos na gawain.",
+  "notif_center_due_today": "Deadline ngayon",
+  "notif_center_edited_badge": "Binago",
+  "notif_center_empty_subtitle": "Lalabas dito ang mga bagong anunsyo, pagbabago sa klase, at malapit na deadline",
+  "notif_center_empty_title": "Walang abiso",
+  "notif_center_filter_change": "Pagbabago",
+  "notif_center_filter_deadline": "Deadline",
+  "notif_center_load_error": "Hindi ma-load ang mga abiso. Suriin ang koneksyon at subukang muli.",
+  "notif_center_mark_all_confirm_btn": "Markahang nabasa",
+  "notif_center_mark_all_confirm_msg": "Markahan bang nabasa ang lahat ng anunsyo at pagbabago sa klase? (Mananatili ang mga deadline ng takdang-aralin.)",
+  "notif_center_mark_all_confirm_title": "Markahan lahat bilang nabasa?",
+  "notif_center_mark_all_read": "Nabasa na lahat",
+  "notif_center_mark_read_error": "Nabigong i-save ang estado ng pagbasa. Subukang muli.",
+  "notif_center_read_section": "Nabasa na",
+  "notif_center_retry": "Subukang muli"
 }

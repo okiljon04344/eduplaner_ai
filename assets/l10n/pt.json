@@ -727,5 +727,19 @@
   "tt_import_uploading": "Analisando arquivo e gerando pré-visualização...",
   "tt_import_used_ai_badge": "Analisado com IA (PII mascarada)",
   "tt_import_view_masked": "Mostrar texto mascarado",
-  "weak_pending_msg": "{subject} tem {n} tarefa(s) incompleta(s)."
+  "weak_pending_msg": "{subject} tem {n} tarefa(s) incompleta(s).",
+  "notif_center_due_today": "Vence hoje",
+  "notif_center_edited_badge": "Corrigido",
+  "notif_center_empty_subtitle": "Novos avisos, alterações de aula e prazos próximos aparecerão aqui",
+  "notif_center_empty_title": "Sem notificações",
+  "notif_center_filter_change": "Alterações",
+  "notif_center_filter_deadline": "Prazos",
+  "notif_center_load_error": "Não foi possível carregar as notificações. Verifique sua conexão e tente novamente.",
+  "notif_center_mark_all_confirm_btn": "Marcar lido",
+  "notif_center_mark_all_confirm_msg": "Marcar todos os avisos e alterações não lidos como lidos? (Os prazos das tarefas permanecerão.)",
+  "notif_center_mark_all_confirm_title": "Marcar tudo como lido?",
+  "notif_center_mark_all_read": "Marcar tudo lido",
+  "notif_center_mark_read_error": "Falha ao salvar o status de leitura. Tente novamente.",
+  "notif_center_read_section": "Lido",
+  "notif_center_retry": "Tentar novamente"
 }

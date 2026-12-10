@@ -727,5 +727,19 @@
   "tt_import_uploading": "正在解析檔案並產生預覽...",
   "tt_import_used_ai_badge": "已使用 AI 解析（已遮罩個資）",
   "tt_import_view_masked": "顯示遮罩文字",
-  "weak_pending_msg": "{subject}有{n}件未完成作業。"
+  "weak_pending_msg": "{subject}有{n}件未完成作業。",
+  "notif_center_due_today": "今天截止",
+  "notif_center_edited_badge": "已更正",
+  "notif_center_empty_subtitle": "新通知、課程變更與臨近截止日期將顯示於此",
+  "notif_center_empty_title": "目前沒有通知",
+  "notif_center_filter_change": "變更",
+  "notif_center_filter_deadline": "截止",
+  "notif_center_load_error": "無法載入通知。請檢查網路連線後再試一次。",
+  "notif_center_mark_all_confirm_btn": "標為已讀",
+  "notif_center_mark_all_confirm_msg": "要將所有未讀通知與課程變更標為已讀嗎？（作業截止日期將會保留。）",
+  "notif_center_mark_all_confirm_title": "全部標為已讀？",
+  "notif_center_mark_all_read": "全部已讀",
+  "notif_center_mark_read_error": "無法儲存已讀狀態，請再試一次。",
+  "notif_center_read_section": "已讀",
+  "notif_center_retry": "重試"
 }

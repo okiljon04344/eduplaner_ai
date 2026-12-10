@@ -1,3 +1,4 @@
+import 'package:edu_planner_ai/core/providers/clock_provider.dart';
 import 'package:edu_planner_ai/features/assignments/models/assignment_model.dart';
 import 'package:edu_planner_ai/features/assignments/providers/assignments_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,27 +13,53 @@ DateTime _day(int offset) {
   return DateTime(now.year, now.month, now.day + offset, 12);
 }
 
-Future<ProviderContainer> _hydrated(List<AssignmentModel> assignments) async {
+Future<ProviderContainer> _hydrated(
+  List<AssignmentModel> assignments, {
+  DateTime? today,
+}) async {
   final container = ProviderContainer(
-    overrides: [assignmentsStreamProvider.overrideWith((_) => Stream.value(assignments))],
+    overrides: [
+      assignmentsStreamProvider.overrideWith((_) => Stream.value(assignments)),
+      if (today != null) todayProvider.overrideWith((_) => Stream.value(today)),
+    ],
   );
   addTearDown(container.dispose);
   await container.read(assignmentsStreamProvider.future);
+  if (today != null) {
+    await container.read(todayProvider.future);
+  }
   return container;
 }
 
 void main() {
   group('urgentAssignmentsCountProvider', () {
-    test('counts overdue (any age) and items due within 3 days; skips later and completed', () async {
+    test('counts incomplete assignments with dueDate in -7..3 days; skips -8/-90, +4, completed, and hasDueDate=false', () async {
       final container = await _hydrated([
         buildAssignment(id: 'ancient', dueDate: _day(-90)),
+        buildAssignment(id: 'ago8', dueDate: _day(-8)),
+        buildAssignment(id: 'ago7', dueDate: _day(-7)),
         buildAssignment(id: 'yesterday', dueDate: _day(-1)),
         buildAssignment(id: 'today', dueDate: _day(0)),
         buildAssignment(id: 'in3', dueDate: _day(3)),
         buildAssignment(id: 'in4', dueDate: _day(4)),
         buildAssignment(id: 'doneOverdue', dueDate: _day(-2), status: AssignmentStatus.completed),
+        buildAssignment(id: 'noDueDate', dueDate: _day(0), hasDueDate: false),
       ]);
       expect(container.read(urgentAssignmentsCountProvider), 4);
+    });
+
+    test('uses todayProvider to compute the -7..3 window', () async {
+      final fixedToday = DateTime(2026, 12, 3);
+      final container = await _hydrated(
+        [
+          buildAssignment(id: 'ago8', dueDate: DateTime(2026, 11, 25)),
+          buildAssignment(id: 'ago7', dueDate: DateTime(2026, 11, 26)),
+          buildAssignment(id: 'in3', dueDate: DateTime(2026, 12, 6)),
+          buildAssignment(id: 'in4', dueDate: DateTime(2026, 12, 7)),
+        ],
+        today: fixedToday,
+      );
+      expect(container.read(urgentAssignmentsCountProvider), 2);
     });
 
     test('is 0 for an empty list', () async {

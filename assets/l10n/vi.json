@@ -727,5 +727,19 @@
   "tt_import_uploading": "Đang phân tích tệp & tạo bản xem trước...",
   "tt_import_used_ai_badge": "Đã phân tích bằng AI (đã che PII)",
   "tt_import_view_masked": "Hiện văn bản đã che",
-  "weak_pending_msg": "{subject} có {n} bài tập chưa hoàn thành."
+  "weak_pending_msg": "{subject} có {n} bài tập chưa hoàn thành.",
+  "notif_center_due_today": "Hạn hôm nay",
+  "notif_center_edited_badge": "Đã sửa",
+  "notif_center_empty_subtitle": "Thông báo mới, thay đổi lịch học và hạn nộp sắp tới sẽ hiển thị tại đây",
+  "notif_center_empty_title": "Không có thông báo",
+  "notif_center_filter_change": "Thay đổi",
+  "notif_center_filter_deadline": "Hạn nộp",
+  "notif_center_load_error": "Không thể tải thông báo. Kiểm tra kết nối và thử lại.",
+  "notif_center_mark_all_confirm_btn": "Đánh dấu đã đọc",
+  "notif_center_mark_all_confirm_msg": "Đánh dấu tất cả thông báo và thay đổi lịch học chưa đọc là đã đọc? (Hạn nộp bài tập sẽ giữ nguyên.)",
+  "notif_center_mark_all_confirm_title": "Đánh dấu tất cả là đã đọc?",
+  "notif_center_mark_all_read": "Đọc tất cả",
+  "notif_center_mark_read_error": "Không thể lưu trạng thái đã đọc. Vui lòng thử lại.",
+  "notif_center_read_section": "Đã đọc",
+  "notif_center_retry": "Thử lại"
 }

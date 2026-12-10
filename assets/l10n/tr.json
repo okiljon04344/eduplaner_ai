@@ -727,5 +727,19 @@
   "tt_import_uploading": "Dosya analiz ediliyor ve önizleme hazırlanıyor...",
   "tt_import_used_ai_badge": "AI ile çözümlendi (Kişisel veri maskeli)",
   "tt_import_view_masked": "Maskelenmiş metni göster",
-  "weak_pending_msg": "{subject} dersinde {n} tamamlanmamış ödev var."
+  "weak_pending_msg": "{subject} dersinde {n} tamamlanmamış ödev var.",
+  "notif_center_due_today": "Son gün bugün",
+  "notif_center_edited_badge": "Düzeltildi",
+  "notif_center_empty_subtitle": "Yeni duyurular, ders değişiklikleri ve yaklaşan teslim tarihleri burada görünür",
+  "notif_center_empty_title": "Bildirim yok",
+  "notif_center_filter_change": "Değişiklikler",
+  "notif_center_filter_deadline": "Teslimler",
+  "notif_center_load_error": "Bildirimler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+  "notif_center_mark_all_confirm_btn": "Okundu işaretle",
+  "notif_center_mark_all_confirm_msg": "Okunmamış tüm duyurular ve ders değişiklikleri okundu olarak işaretlensin mi? (Ödev teslim tarihleri kalacaktır.)",
+  "notif_center_mark_all_confirm_title": "Tümü okundu olarak işaretlensin mi?",
+  "notif_center_mark_all_read": "Tümünü okundu yap",
+  "notif_center_mark_read_error": "Okundu durumu kaydedilemedi. Lütfen tekrar deneyin.",
+  "notif_center_read_section": "Okundu",
+  "notif_center_retry": "Tekrar dene"
 }
