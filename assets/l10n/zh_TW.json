@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "全部已讀",
   "notif_center_mark_read_error": "無法儲存已讀狀態，請再試一次。",
   "notif_center_read_section": "已讀",
-  "notif_center_retry": "重試"
+  "notif_center_retry": "重試",
+  "update_action": "更新",
+  "update_available_body": "已有最新版本可用。",
+  "update_available_title": "有新版本可用",
+  "update_later": "稍後",
+  "update_open_failed": "無法開啟更新頁面",
+  "update_required_body": "請更新至最新版本以繼續使用。",
+  "owner_reauth_action": "重新登入",
+  "owner_reauth_body": "為了安全，此操作需要1小時內重新登入。請再次登入。",
+  "owner_reauth_title": "請重新登入",
+  "owner_refresh_role": "重新整理擁有者權限",
+  "owner_refresh_role_done": "權限資訊已更新",
+  "owner_school_picker_empty": "尚未註冊任何學校",
+  "owner_school_picker_none": "選擇學校",
+  "owner_school_picker_title": "目標學校（擁有者）",
+  "owner_school_switched": "已切換目標學校"
 }

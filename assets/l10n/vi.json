@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Đọc tất cả",
   "notif_center_mark_read_error": "Không thể lưu trạng thái đã đọc. Vui lòng thử lại.",
   "notif_center_read_section": "Đã đọc",
-  "notif_center_retry": "Thử lại"
+  "notif_center_retry": "Thử lại",
+  "update_action": "Cập nhật",
+  "update_available_body": "Đã có phiên bản mới hơn.",
+  "update_available_title": "Có phiên bản mới",
+  "update_later": "Để sau",
+  "update_open_failed": "Không thể mở trang cập nhật",
+  "update_required_body": "Vui lòng cập nhật để tiếp tục.",
+  "owner_reauth_action": "Đăng nhập lại",
+  "owner_reauth_body": "Vì lý do bảo mật, thao tác này yêu cầu đăng nhập trong vòng 1 giờ qua. Vui lòng đăng nhập lại.",
+  "owner_reauth_title": "Vui lòng đăng nhập lại",
+  "owner_refresh_role": "Làm mới quyền chủ sở hữu",
+  "owner_refresh_role_done": "Đã cập nhật quyền",
+  "owner_school_picker_empty": "Chưa có trường nào được đăng ký",
+  "owner_school_picker_none": "Chọn trường",
+  "owner_school_picker_title": "Trường mục tiêu (Chủ sở hữu)",
+  "owner_school_switched": "Đã chuyển trường"
 }

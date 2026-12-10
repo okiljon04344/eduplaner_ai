@@ -742,5 +742,20 @@
   "notif_center_mark_all_read": "Barchasini o'qilgan qilish",
   "notif_center_mark_read_error": "O'qilgan holatini saqlab bo'lmadi. Qayta urinib ko'ring",
   "notif_center_read_section": "O'qilgan",
-  "notif_center_retry": "Qayta urinish"
+  "notif_center_retry": "Qayta urinish",
+  "update_action": "Yangilash",
+  "update_available_body": "Yangi versiya tayyor.",
+  "update_available_title": "Yangi versiya mavjud",
+  "update_later": "Keyinroq",
+  "update_open_failed": "Yangilash sahifasini ochib bo'lmadi",
+  "update_required_body": "Davom etish uchun yangi versiyaga yangilang.",
+  "owner_reauth_action": "Qayta kirish",
+  "owner_reauth_body": "Xavfsizlik uchun ushbu amal oxirgi 1 soat ichida qayta kirishni talab qiladi. Iltimos, qayta kiring.",
+  "owner_reauth_title": "Iltimos, qayta kiring",
+  "owner_refresh_role": "Egasi huquqlarini yangilash",
+  "owner_refresh_role_done": "Huquqlar yangilandi",
+  "owner_school_picker_empty": "Ro'yxatdan o'tgan maktablar yo'q",
+  "owner_school_picker_none": "Maktabni tanlang",
+  "owner_school_picker_title": "Boshqariladigan maktab (Egasi)",
+  "owner_school_switched": "Maktab almashtirildi"
 }

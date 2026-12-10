@@ -224,8 +224,9 @@ class SchoolInfo {
     required String course,
     required SchoolSlot? slot,
     Iterable<String> dayTeachers = const [],
+    bool isOwner = false,
   }) {
-    if (isAdmin(uid)) return true;
+    if (isOwner || isAdmin(uid)) return true;
     final p = profileOf(email);
     if (p == null) return false;
     if (p.homeroomGrade == grade && p.homeroomCourse == course) return true;

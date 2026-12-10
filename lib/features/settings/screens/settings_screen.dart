@@ -24,6 +24,7 @@ import '../../auth/models/school_type.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../home/widgets/home_ambient_glow.dart';
 import '../../school/school_providers.dart';
+import '../../school/widgets/owner_school_picker.dart';
 import '../../timetable/widgets/school_changes_list.dart';
 import '../../timetable/providers/timetable_provider.dart';
 import '../widgets/group_share_section.dart';
@@ -283,6 +284,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> with WidgetsBin
                               trailing: Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
                               onTap: () => context.push('/school-admin'),
                             ),
+                          const OwnerSettingsControls(),
                         ],
                       ),
                     ],

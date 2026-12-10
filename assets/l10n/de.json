@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Alle gelesen",
   "notif_center_mark_read_error": "Lesestatus konnte nicht gespeichert werden. Bitte erneut versuchen.",
   "notif_center_read_section": "Gelesen",
-  "notif_center_retry": "Erneut versuchen"
+  "notif_center_retry": "Erneut versuchen",
+  "update_action": "Aktualisieren",
+  "update_available_body": "Eine neuere Version ist verfügbar.",
+  "update_available_title": "Neue Version verfügbar",
+  "update_later": "Später",
+  "update_open_failed": "Update-Seite konnte nicht geöffnet werden",
+  "update_required_body": "Bitte aktualisieren, um fortzufahren.",
+  "owner_reauth_action": "Erneut anmelden",
+  "owner_reauth_body": "Aus Sicherheitsgründen erfordert diese Aktion eine Anmeldung innerhalb der letzten Stunde. Bitte melde dich erneut an.",
+  "owner_reauth_title": "Bitte erneut anmelden",
+  "owner_refresh_role": "Inhaber-Rechte aktualisieren",
+  "owner_refresh_role_done": "Berechtigungen aktualisiert",
+  "owner_school_picker_empty": "Keine Schulen registriert",
+  "owner_school_picker_none": "Schule auswählen",
+  "owner_school_picker_title": "Zielschule (Inhaber)",
+  "owner_school_switched": "Schule gewechselt"
 }

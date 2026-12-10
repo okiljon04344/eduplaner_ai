@@ -742,5 +742,20 @@
   "notif_center_mark_all_read": "すべて既読にする",
   "notif_center_mark_read_error": "既読の保存に失敗しました。もう一度お試しください",
   "notif_center_read_section": "既読",
-  "notif_center_retry": "再試行"
+  "notif_center_retry": "再試行",
+  "update_action": "更新",
+  "update_available_body": "最新バージョンに更新できます。",
+  "update_available_title": "新しいバージョンがあります",
+  "update_later": "後で",
+  "update_open_failed": "更新ページを開けませんでした",
+  "update_required_body": "続けるには最新バージョンへの更新が必要です。",
+  "owner_reauth_action": "再ログインする",
+  "owner_reauth_body": "安全のため、この操作には1時間以内の再ログインが必要です。もう一度ログインしてください。",
+  "owner_reauth_title": "もう一度ログインしてください",
+  "owner_refresh_role": "オーナー権限を再読み込み",
+  "owner_refresh_role_done": "権限情報を更新しました",
+  "owner_school_picker_empty": "登録されている学校がありません",
+  "owner_school_picker_none": "学校を選択",
+  "owner_school_picker_title": "操作対象の学校（オーナー）",
+  "owner_school_switched": "対象学校を切り替えました"
 }

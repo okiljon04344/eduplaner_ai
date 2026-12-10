@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "모두 읽음",
   "notif_center_mark_read_error": "읽음 상태를 저장하지 못했습니다. 다시 시도해 주세요.",
   "notif_center_read_section": "읽음",
-  "notif_center_retry": "다시 시도"
+  "notif_center_retry": "다시 시도",
+  "update_action": "업데이트",
+  "update_available_body": "최신 버전으로 업데이트할 수 있습니다.",
+  "update_available_title": "새 버전이 있습니다",
+  "update_later": "나중에",
+  "update_open_failed": "업데이트 페이지를 열 수 없습니다",
+  "update_required_body": "계속하려면 최신 버전으로 업데이트해 주세요.",
+  "owner_reauth_action": "다시 로그인",
+  "owner_reauth_body": "보안을 위해 이 작업은 최근 1시간 이내에 로그인해야 합니다. 다시 로그인해 주세요.",
+  "owner_reauth_title": "다시 로그인해 주세요",
+  "owner_refresh_role": "소유자 권한 새로고침",
+  "owner_refresh_role_done": "권한 정보를 업데이트했습니다",
+  "owner_school_picker_empty": "등록된 학교가 없습니다",
+  "owner_school_picker_none": "학교 선택",
+  "owner_school_picker_title": "대상 학교 (소유자)",
+  "owner_school_switched": "대상 학교를 전환했습니다"
 }

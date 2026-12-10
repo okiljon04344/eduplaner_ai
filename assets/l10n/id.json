@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Tandai semua dibaca",
   "notif_center_mark_read_error": "Gagal menyimpan status dibaca. Silakan coba lagi.",
   "notif_center_read_section": "Sudah dibaca",
-  "notif_center_retry": "Coba lagi"
+  "notif_center_retry": "Coba lagi",
+  "update_action": "Perbarui",
+  "update_available_body": "Versi terbaru sudah siap.",
+  "update_available_title": "Versi baru tersedia",
+  "update_later": "Nanti",
+  "update_open_failed": "Gagal membuka halaman pembaruan",
+  "update_required_body": "Harap perbarui untuk melanjutkan.",
+  "owner_reauth_action": "Masuk lagi",
+  "owner_reauth_body": "Demi keamanan, tindakan ini memerlukan login dalam 1 jam terakhir. Silakan masuk kembali.",
+  "owner_reauth_title": "Silakan masuk kembali",
+  "owner_refresh_role": "Muat ulang izin pemilik",
+  "owner_refresh_role_done": "Izin diperbarui",
+  "owner_school_picker_empty": "Belum ada sekolah terdaftar",
+  "owner_school_picker_none": "Pilih sekolah",
+  "owner_school_picker_title": "Sekolah target (Pemilik)",
+  "owner_school_switched": "Sekolah diganti"
 }

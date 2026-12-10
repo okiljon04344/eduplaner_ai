@@ -5,6 +5,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../school_providers.dart';
 import '../teacher_overview_providers.dart';
+import 'owner_school_picker.dart';
 
 /// Navigation sections available within the teacher portal.
 ///
@@ -129,7 +130,10 @@ class _NarrowTeacherScaffold extends ConsumerWidget {
             }
           },
         ),
-        actions: actions,
+        actions: [
+          const OwnerSchoolChip(),
+          if (actions != null) ...actions!,
+        ],
       ),
       body: body,
       bottomNavigationBar: NavigationBar(
@@ -271,6 +275,8 @@ class _DesktopTeacherScaffold extends ConsumerWidget {
                         ],
                       ),
                     ),
+
+                    const OwnerSchoolChip(expanded: true),
 
                     // Group: 授業
                     // UZ: Guruh: 授業

@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Marcar todo leído",
   "notif_center_mark_read_error": "No se pudo guardar el estado de lectura. Inténtalo de nuevo.",
   "notif_center_read_section": "Leído",
-  "notif_center_retry": "Reintentar"
+  "notif_center_retry": "Reintentar",
+  "update_action": "Actualizar",
+  "update_available_body": "Hay una versión más reciente lista.",
+  "update_available_title": "Nueva versión disponible",
+  "update_later": "Más tarde",
+  "update_open_failed": "No se pudo abrir la página de actualización",
+  "update_required_body": "Actualiza para continuar.",
+  "owner_reauth_action": "Iniciar sesión de nuevo",
+  "owner_reauth_body": "Por seguridad, esta acción requiere haber iniciado sesión en la última hora. Vuelve a iniciar sesión.",
+  "owner_reauth_title": "Vuelve a iniciar sesión",
+  "owner_refresh_role": "Actualizar permisos de propietario",
+  "owner_refresh_role_done": "Permisos actualizados",
+  "owner_school_picker_empty": "No hay escuelas registradas",
+  "owner_school_picker_none": "Seleccionar escuela",
+  "owner_school_picker_title": "Escuela objetivo (Propietario)",
+  "owner_school_switched": "Escuela cambiada"
 }

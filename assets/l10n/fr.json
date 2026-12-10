@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Tout marquer lu",
   "notif_center_mark_read_error": "Échec de l'enregistrement. Veuillez réessayer.",
   "notif_center_read_section": "Lu",
-  "notif_center_retry": "Réessayer"
+  "notif_center_retry": "Réessayer",
+  "update_action": "Mettre à jour",
+  "update_available_body": "Une version plus récente est prête.",
+  "update_available_title": "Nouvelle version disponible",
+  "update_later": "Plus tard",
+  "update_open_failed": "Impossible d'ouvrir la page de mise à jour",
+  "update_required_body": "Veuillez mettre à jour pour continuer.",
+  "owner_reauth_action": "Se reconnecter",
+  "owner_reauth_body": "Par sécurité, cette action nécessite une connexion datant de moins d'une heure. Veuillez vous reconnecter.",
+  "owner_reauth_title": "Veuillez vous reconnecter",
+  "owner_refresh_role": "Actualiser les droits propriétaire",
+  "owner_refresh_role_done": "Autorisations actualisées",
+  "owner_school_picker_empty": "Aucune école enregistrée",
+  "owner_school_picker_none": "Choisir une école",
+  "owner_school_picker_title": "École cible (Propriétaire)",
+  "owner_school_switched": "École changée"
 }

@@ -83,6 +83,13 @@ import {
 } from './school/assignments.js';
 import {classSizes} from './school/class_sizes.js';
 import {pt, recipientOf, weekdayName} from './school/push_i18n.js';
+import {
+  hasOwnerClaimAttempt,
+  isOwnerAccountByEmail,
+  parseOwnerEmails,
+  recordOwnerAudit,
+  verifyOwnerAccess,
+} from './school/owner.js';
 
 initializeApp();
 
@@ -1129,6 +1136,10 @@ const googleClientSecret = defineSecret('GOOGLE_OAUTH_CLIENT_SECRET');
 // UZ: Hali admini bo'lmagan maktabga egalik qilishga ruxsat berilgan vergul bilan ajratilgan emaillar.
 // Bo'sh (standart) yangi maktabni bog'lab bo'lmasligini anglatadi.
 const firstAdminEmails = defineString('SCHOOL_FIRST_ADMIN_EMAILS', {default: ''});
+// Comma-separated emails allowed to act as app owner/developer (must ALSO
+// hold the server-set `owner: true` custom claim, verified email, and Google
+// sign-in). Empty by default so no owner is enabled unless configured.
+const ownerEmailsParam = defineString('OWNER_EMAILS', {default: ''});
 const SCHOOL_SYNC_OPTS = {
   region: 'asia-northeast1',
   memory: '512MiB',
@@ -1147,6 +1158,7 @@ function schoolSyncDeps() {
   const creds = googleCreds();
   return {
     db: db(),
+    auth: getAuth(),
     now: () => new Date(),
     sendMulticast: (message) => messaging().sendEachForMulticast(message),
     google: {
@@ -1158,18 +1170,38 @@ function schoolSyncDeps() {
   };
 }
 
-/// Verified caller who is an admin of their email-domain school → its domain.
+/// Verified caller who is an admin of their email-domain school (or a verified
+/// app owner targeting an existing school domain) → {domain, school, isOwner}.
 ///
-/// UZ: O'z email-domenidagi maktabning admini bo'lgan tasdiqlangan chaqiruvchi → uning domeni.
-async function requireSchoolAdmin(request, enforce) {
-  requireAuth(request, enforce);
+/// UZ: O'z email-domenidagi maktabning admini (yoki tasdiqlangan ilova egasi) → {domain, school, isOwner}.
+async function requireSchoolAdmin(request, opts = {}) {
+  const {enforce, action = '', targetId = null, requireRecentAuth = false} =
+    typeof opts === 'boolean' ? {enforce: opts} : opts;
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Login is required.');
+  }
+  if (hasOwnerClaimAttempt(request.auth.token)) {
+    const owner = await verifyOwnerAccess({
+      request,
+      ownerEmails: parseOwnerEmails(ownerEmailsParam.value()),
+      action,
+      targetId,
+      requireRecentAuth,
+      // Enforce App Check for owner calls unless explicitly disabled for school-link.html.
+      enforceAppCheck: enforce !== false,
+      auth: getAuth(),
+      db: db(),
+    });
+    return {...owner, isOwner: true};
+  }
+  assertAppCheck(request, enforce ?? appCheckEnforced());
   const {email, email_verified: verified} = request.auth.token;
   const domain = domainOf(email);
   const school = await loadSchool(db(), domain);
   if (verified !== true || !domain || !school?.admins?.includes(request.auth.uid)) {
     throw new HttpsError('permission-denied', 'Not a school admin.');
   }
-  return domain;
+  return {domain, school, isOwner: false};
 }
 
 export const linkSchoolStart = onCall({
@@ -1219,7 +1251,12 @@ export const linkSchoolStart = onCall({
 export const linkSchoolFile = onCall(SCHOOL_SYNC_OPTS, async (request) => {
   // Same web page as linkSchoolStart: no App Check token to check.
   // UZ: linkSchoolStart bilan bir xil veb sahifa: tekshiriladigan App Check tokeni yo'q.
-  const domain = await requireSchoolAdmin(request, false);
+  const rawFileId = typeof request.data?.fileId === 'string' ? request.data.fileId.slice(0, 200) : null;
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    enforce: false,
+    action: 'linkSchoolFile',
+    targetId: rawFileId,
+  });
   const {fileId, schoolName} = request.data ?? {};
   if (typeof fileId !== 'string' || !/^[\w-]{10,200}$/.test(fileId)) {
     throw new HttpsError('invalid-argument', 'A valid file id is required.');
@@ -1231,62 +1268,116 @@ export const linkSchoolFile = onCall(SCHOOL_SYNC_OPTS, async (request) => {
   await staffRef(db(), domain).set({file: {id: fileId}}, {merge: true});
   const res = await syncSchool(domain, {force: true, notify: false}, schoolSyncDeps());
   if (res.status === 'error') throw new HttpsError('failed-precondition', res.error);
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'linkSchoolFile',
+      targetId: fileId,
+      result: 'ok',
+    });
+  }
   return {weeks: res.weeks, classes: res.classes, periods: res.periods};
 });
 
 export const unlinkSchool = onCall(SCHOOL_SYNC_OPTS, async (request) => {
-  const domain = await requireSchoolAdmin(request);
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    action: 'unlinkSchool',
+    requireRecentAuth: true,
+  });
   await Promise.all([
     db().collection('school_secrets').doc(domain).delete(),
     staffRef(db(), domain).set({
       file: FieldValue.delete(),
     }, {merge: true}),
   ]);
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'unlinkSchool',
+      targetId: domain,
+      result: 'ok',
+    });
+  }
   return {ok: true};
 });
 
 const SCHOOL_TEACHER_OPTS = {region: 'asia-northeast1', memory: '256MiB', timeoutSeconds: 60};
 const MAX_SCHOOL_TEACHERS = 200;
 
-/// Verified caller registered as a teacher (or admin) of their school → {domain, school}.
+/// Verified caller registered as a teacher (or admin) of their school, or a
+/// verified app owner targeting an existing school → {domain, school, isOwner}.
 ///
-/// UZ: O'z maktabining o'qituvchisi (yoki admini) sifatida ro'yxatdan o'tgan tasdiqlangan chaqiruvchi → {domain, school}.
-async function requireSchoolTeacher(request) {
-  requireAuth(request);
+/// UZ: O'z maktabining o'qituvchisi (yoki admini) yoxud tasdiqlangan ilova egasi → {domain, school, isOwner}.
+async function requireSchoolTeacher(request, opts = {}) {
+  const {action = '', targetId = null, requireRecentAuth = false} = opts;
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Login is required.');
+  }
+  if (hasOwnerClaimAttempt(request.auth.token)) {
+    const owner = await verifyOwnerAccess({
+      request,
+      ownerEmails: parseOwnerEmails(ownerEmailsParam.value()),
+      action,
+      targetId,
+      requireRecentAuth,
+      enforceAppCheck: true,
+      auth: getAuth(),
+      db: db(),
+    });
+    return {...owner, isOwner: true};
+  }
+  assertAppCheck(request, appCheckEnforced());
   const {email, email_verified: verified} = request.auth.token;
   const domain = domainOf(email);
   const school = await loadSchool(db(), domain);
   if (verified !== true || !domain || !school || !isTeacher(school, request.auth.uid, email)) {
     throw new HttpsError('permission-denied', 'Not a teacher of this school.');
   }
-  return {domain, school};
+  return {domain, school, isOwner: false};
 }
 
 // 教員入力 §9.2-2: 休講・教室変更・補講・メモ, pushed to the class at once.
 // UZ: 教員入力 §9.2-2: 休講・教室変更・補講・メモ, sinfga birdaniga yuboriladi.
 export const publishSchoolOverride = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
+  const isClear = request.data?.kind === 'clear';
+  const action = isClear ? 'clearSchoolOverride' : 'publishSchoolOverride';
+  const {domain, school, isOwner} = await requireSchoolTeacher(request, {
+    action,
+    requireRecentAuth: isClear,
+  });
   const ov = validateOverride(request.data, school, tokyoToday(new Date()));
-  const deps = {db: db(), sendMulticast: (m) => messaging().sendEachForMulticast(m)};
-  return publishOverride(domain, ov, request.auth.uid, {
+  const deps = {db: db(), auth: getAuth(), sendMulticast: (m) => messaging().sendEachForMulticast(m)};
+  const res = await publishOverride(domain, ov, request.auth.uid, {
     db: deps.db,
     now: () => new Date(),
     canEdit: (base, daySlots) =>
-      canEditSlot(school, request.auth.uid, request.auth.token.email, ov, base, daySlots),
+      isOwner || canEditSlot(school, request.auth.uid, request.auth.token.email, ov, base, daySlots),
     notifyClass: (grade, course, notification) =>
       notifyClass(domain, grade, course, notification, deps),
     resetReads: (o) => deleteReads(domain, readTarget(o.grade, o.course, o.date, o.period)),
   });
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action,
+      targetId: `${ov.grade}_${ov.course}_${ov.date}_${ov.period}`,
+      result: 'ok',
+    });
+  }
+  return res;
 });
 
 // お知らせボード §9.2-4: any teacher of the school posts to a class or grade.
 // UZ: お知らせボード §9.2-4: maktabning istalgan o'qituvchisi sinfga yoki bosqichga xabar joylaydi.
 export const publishSchoolNotice = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
+  const {domain, school, isOwner} = await requireSchoolTeacher(request, {action: 'publishSchoolNotice'});
   const notice = validateNotice(request.data, school);
   const email = String(request.auth.token.email ?? '').toLowerCase();
-  const deps = {db: db(), sendMulticast: (m) => messaging().sendEachForMulticast(m)};
-  return publishNotice(domain, notice, {
+  const deps = {db: db(), auth: getAuth(), sendMulticast: (m) => messaging().sendEachForMulticast(m)};
+  const res = await publishNotice(domain, notice, {
     uid: request.auth.uid,
     name: school.teacherProfiles?.[email]?.name ?? '',
   }, {
@@ -1295,52 +1386,117 @@ export const publishSchoolNotice = onCall(SCHOOL_TEACHER_OPTS, async (request) =
     notifyClass: (grade, course, message, route) =>
       notifyClass(domain, grade, course, message, deps, route),
   });
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'publishSchoolNotice',
+      targetId: res.id,
+      result: 'ok',
+    });
+  }
+  return res;
 });
 
 export const getSchoolClassSizes = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
-  const sizes = await classSizes(domain, school, {db: db()});
+  const {domain, school} = await requireSchoolTeacher(request, {action: 'getSchoolClassSizes'});
+  const sizes = await classSizes(domain, school, {db: db(), auth: getAuth()});
   return {sizes};
 });
 
 export const updateSchoolNotice = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
+  const id = typeof request.data?.id === 'string' ? request.data.id : null;
+  const {domain, school, isOwner} = await requireSchoolTeacher(request, {
+    action: 'updateSchoolNotice',
+    targetId: id,
+  });
   const notice = validateNotice(request.data, school);
-  return updateNotice(domain, request.data?.id, notice, request.auth.uid,
-      (school.admins ?? []).includes(request.auth.uid), {db: db(), now: () => new Date()});
+  const res = await updateNotice(domain, request.data?.id, notice, request.auth.uid,
+      isOwner || (school.admins ?? []).includes(request.auth.uid), {db: db(), now: () => new Date()});
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'updateSchoolNotice',
+      targetId: id,
+      result: 'ok',
+    });
+  }
+  return res;
 });
 
 export const deleteSchoolNotice = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
-  return deleteNotice(domain, request.data?.id, request.auth.uid,
-      (school.admins ?? []).includes(request.auth.uid), {
+  const id = typeof request.data?.id === 'string' ? request.data.id : null;
+  const {domain, school, isOwner} = await requireSchoolTeacher(request, {
+    action: 'deleteSchoolNotice',
+    targetId: id,
+    requireRecentAuth: true,
+  });
+  const res = await deleteNotice(domain, request.data?.id, request.auth.uid,
+      isOwner || (school.admins ?? []).includes(request.auth.uid), {
         db: db(),
         removeReads: (target) => deleteReads(domain, target),
       });
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'deleteSchoolNotice',
+      targetId: id,
+      result: 'ok',
+    });
+  }
+  return res;
 });
 
 // 課題配布 §9.2-3: any teacher of the school hands an assignment to a class or grade.
 // UZ: 課題配布 §9.2-3: maktabning istalgan o'qituvchisi sinfga yoki bosqichga topshiriq beradi.
 export const publishSchoolAssignment = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
+  const {domain, school, isOwner} = await requireSchoolTeacher(request, {action: 'publishSchoolAssignment'});
   const assignment = validateAssignment(request.data, school, new Date());
   const email = String(request.auth.token.email ?? '').toLowerCase();
-  const deps = {db: db(), sendMulticast: (m) => messaging().sendEachForMulticast(m)};
-  return publishAssignment(domain, assignment, {
+  const deps = {db: db(), auth: getAuth(), sendMulticast: (m) => messaging().sendEachForMulticast(m)};
+  const res = await publishAssignment(domain, assignment, {
     uid: request.auth.uid,
     name: school.teacherProfiles?.[email]?.name ?? '',
   }, {
     db: deps.db,
+    auth: deps.auth,
     now: () => new Date(),
     notifyClass: (grade, course, message, route) =>
       notifyClass(domain, grade, course, message, deps, route),
   });
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'publishSchoolAssignment',
+      targetId: res.id,
+      result: 'ok',
+    });
+  }
+  return res;
 });
 
 export const deleteSchoolAssignment = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const {domain, school} = await requireSchoolTeacher(request);
-  return deleteAssignment(domain, request.data?.id, request.auth.uid,
-      (school.admins ?? []).includes(request.auth.uid), {db: db(), deleteQuery});
+  const id = typeof request.data?.id === 'string' ? request.data.id : null;
+  const {domain, school, isOwner} = await requireSchoolTeacher(request, {
+    action: 'deleteSchoolAssignment',
+    targetId: id,
+    requireRecentAuth: true,
+  });
+  const res = await deleteAssignment(domain, request.data?.id, request.auth.uid,
+      isOwner || (school.admins ?? []).includes(request.auth.uid), {db: db(), deleteQuery});
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'deleteSchoolAssignment',
+      targetId: id,
+      result: 'ok',
+    });
+  }
+  return res;
 });
 
 /// Mirrors a student's status/progress on a distributed assignment into the
@@ -1361,7 +1517,10 @@ export const onAssignmentProgress = onDocumentUpdated({
 // 教員の登録 §5.3: only a school admin adds or removes teacher emails.
 // UZ: 教員の登録 §5.3: faqat maktab admini o'qituvchi emaillarini qo'shadi yoki olib tashlaydi.
 export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const domain = await requireSchoolAdmin(request);
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    action: 'setSchoolTeacher',
+    requireRecentAuth: true,
+  });
   const {email, add} = request.data ?? {};
   const e = normalizeTeacherEmail(email, domain);
   const ref = staffRef(db(), domain);
@@ -1372,6 +1531,15 @@ export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
         'teachers', FieldValue.arrayRemove(e),
         new FieldPath('teacherProfiles', e), FieldValue.delete(),
     );
+    if (isOwner) {
+      await recordOwnerAudit(db(), {
+        uid: request.auth.uid,
+        domain,
+        action: 'setSchoolTeacher',
+        targetId: 'remove',
+        result: 'ok',
+      });
+    }
     return {ok: true};
   }
   const school = (await loadSchool(db(), domain)) ?? {};
@@ -1385,6 +1553,15 @@ export const setSchoolTeacher = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
     teachers: FieldValue.arrayUnion(e),
     teacherProfiles: {[e]: teacherProfileOf(request.data, school)},
   }, {merge: true});
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'setSchoolTeacher',
+      targetId: 'add',
+      result: 'ok',
+    });
+  }
   return {ok: true};
 });
 
@@ -1395,11 +1572,20 @@ const MAX_SCHOOL_TESTERS = 20;
 // UZ: Sinov (pilot) davrida admin ushbu maktab o'quvchilari sifatida kirishga ruxsat bergan sinov
 // hisoblari (masalan, Gmail manzili). firestore.rules school_testers/{email}ni o'qiydi.
 export const setSchoolTester = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const domain = await requireSchoolAdmin(request);
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    action: 'setSchoolTester',
+    requireRecentAuth: true,
+  });
   const {email, add} = request.data ?? {};
   const e = normalizeEmail(email);
   if (domainOf(e) === domain) {
     throw new HttpsError('invalid-argument', 'This is already a school account.');
+  }
+  if (add === true) {
+    const ownerEmails = parseOwnerEmails(ownerEmailsParam.value());
+    if (ownerEmails.includes(e) || await isOwnerAccountByEmail(getAuth(), e)) {
+      throw new HttpsError('invalid-argument', 'Owner accounts cannot be added as testers.');
+    }
   }
   const store = db();
   const testerRef = store.collection('school_testers').doc(e);
@@ -1437,15 +1623,36 @@ export const setSchoolTester = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
     const user = await getAuth().getUserByEmail(e).catch(() => null);
     if (user) await detachFromSchool(store, user.uid, domain);
   }
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'setSchoolTester',
+      targetId: add === true ? 'add' : 'remove',
+      result: 'ok',
+    });
+  }
   return {ok: true};
 });
 
 // Whether linked students may change their saved 学年/コース (firestore.rules).
 // UZ: Bog'langan talabalar saqlangan 学年/コースni o'zgartira olishi yoki yo'qligi (firestore.rules).
 export const setSchoolStudentEdit = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const domain = await requireSchoolAdmin(request);
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    action: 'setSchoolStudentEdit',
+    requireRecentAuth: true,
+  });
   const allow = request.data?.allow === true;
   await db().collection('schools').doc(domain).set({allowStudentEdit: allow}, {merge: true});
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'setSchoolStudentEdit',
+      targetId: String(allow),
+      result: 'ok',
+    });
+  }
   return {ok: true, allow};
 });
 
@@ -1453,7 +1660,10 @@ export const setSchoolStudentEdit = onCall(SCHOOL_TEACHER_OPTS, async (request) 
 // and strictly additive privacy patterns/labels). Admin-only, audited to
 // `school_policy_history`.
 export const setSchoolPolicy = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
-  const domain = await requireSchoolAdmin(request);
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    action: 'setSchoolPolicy',
+    requireRecentAuth: true,
+  });
   const rawData = request.data;
   let rawPolicy = rawData;
   let expectedRevision;
@@ -1469,18 +1679,40 @@ export const setSchoolPolicy = onCall(SCHOOL_TEACHER_OPTS, async (request) => {
     expectedRevision = rawData.expectedRevision;
     expectedUpdatedAt = rawData.expectedUpdatedAt;
   }
-  return saveSchoolPolicy(
+  const result = await saveSchoolPolicy(
     domain,
     rawPolicy,
     {uid: request.auth.uid, email: request.auth.token.email},
     {db: db(), now: () => new Date(), expectedRevision, expectedUpdatedAt},
   );
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'setSchoolPolicy',
+      targetId: null,
+      result: 'ok',
+    });
+  }
+  return result;
 });
 
 export const syncSchoolNow = onCall(SCHOOL_SYNC_OPTS, async (request) => {
-  const domain = await requireSchoolAdmin(request);
+  const {domain, isOwner} = await requireSchoolAdmin(request, {
+    action: 'syncSchoolNow',
+    requireRecentAuth: true,
+  });
   const {status, weeks, classes, changes} =
     await syncSchool(domain, {force: true, notify: true}, schoolSyncDeps());
+  if (isOwner) {
+    await recordOwnerAudit(db(), {
+      uid: request.auth.uid,
+      domain,
+      action: 'syncSchoolNow',
+      targetId: domain,
+      result: 'ok',
+    });
+  }
   return {status, weeks, classes, changes};
 });
 

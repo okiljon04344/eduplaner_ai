@@ -201,6 +201,26 @@ class SchoolRepository {
     return out.stream;
   }
 
+  /// Streams all schools for the owner/developer school switcher.
+  /// Firestore rules allow `list` on `schools` only for verified owner accounts;
+  /// permission errors yield an empty list safely.
+  Stream<List<SchoolInfo>> watchAllSchools() async* {
+    try {
+      await for (final s in _db.collection('schools').snapshots()) {
+        final list = s.docs.map(SchoolInfo.fromFirestore).toList()
+          ..sort((a, b) {
+            final nameA = a.name.isNotEmpty ? a.name : a.domain;
+            final nameB = b.name.isNotEmpty ? b.name : b.domain;
+            return nameA.compareTo(nameB);
+          });
+        yield list;
+      }
+    } catch (e) {
+      debugPrint('watchAllSchools unreadable: $e');
+      yield const [];
+    }
+  }
+
   Stream<List<SchoolChange>> watchChanges(
           {required String domain, required int grade, required String course}) =>
       _watchDoc<List<SchoolChange>>(

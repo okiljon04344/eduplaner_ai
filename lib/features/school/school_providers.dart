@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/clock_provider.dart';
 import '../../core/services/notification_service.dart';
@@ -10,6 +11,100 @@ import 'models/school.dart';
 import 'models/school_assignment.dart';
 import 'models/school_notice.dart';
 import 'school_repository.dart';
+
+/// SharedPreferences key storing the owner's active target school domain.
+const kOwnerSelectedDomainPrefKey = 'owner_selected_school_domain';
+
+/// Evaluates the 3 client-side owner conditions (custom claim `owner == true`,
+/// verified email, and Google sign-in). Server-side Cloud Functions additionally
+/// verify `OWNER_EMAILS`, Admin SDK revocation, App Check, and recent `auth_time`.
+bool isOwnerFromToken({
+  required Map<String, dynamic>? claims,
+  required bool emailVerified,
+  required String? signInProvider,
+}) {
+  return claims?['owner'] == true &&
+      emailVerified &&
+      signInProvider == 'google.com';
+}
+
+/// Incrementing this counter forces a fresh Firebase Auth ID token check for
+/// [isOwnerDevProvider] (e.g. right after granting/revoking claims or re-auth).
+final ownerClaimRefreshProvider = StateProvider<int>((ref) => 0);
+
+/// True when the signed-in user's ID token satisfies the owner/developer
+/// conditions. Never logs tokens, claims, or email addresses.
+final isOwnerDevProvider = FutureProvider<bool>((ref) async {
+  ref.watch(authStateProvider);
+  final refreshNonce = ref.watch(ownerClaimRefreshProvider);
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return false;
+  try {
+    final tokenResult = await user.getIdTokenResult(refreshNonce > 0);
+    return isOwnerFromToken(
+      claims: tokenResult.claims,
+      emailVerified: user.emailVerified,
+      signInProvider: tokenResult.signInProvider,
+    );
+  } catch (_) {
+    return false;
+  }
+});
+
+/// Persists the owner's selected target school domain in [SharedPreferences].
+class OwnerSelectedDomainNotifier extends Notifier<String?> {
+  bool _loaded = false;
+
+  @override
+  String? build() {
+    if (!_loaded) {
+      _loaded = true;
+      unawaited(_restore());
+    }
+    return null;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(kOwnerSelectedDomainPrefKey);
+      if (saved != null && saved.isNotEmpty && state == null) {
+        state = saved;
+      }
+    } catch (_) {
+      // Ignore storage errors; picker falls back to first available school.
+    }
+  }
+
+  Future<void> select(String? domain) async {
+    final normalized = domain?.trim().toLowerCase();
+    final value = (normalized == null || normalized.isEmpty) ? null : normalized;
+    state = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (value == null) {
+        await prefs.remove(kOwnerSelectedDomainPrefKey);
+      } else {
+        await prefs.setString(kOwnerSelectedDomainPrefKey, value);
+      }
+    } catch (_) {
+      // In-memory selection still applies for the current session.
+    }
+  }
+}
+
+final ownerSelectedDomainProvider =
+    NotifierProvider<OwnerSelectedDomainNotifier, String?>(
+  OwnerSelectedDomainNotifier.new,
+);
+
+/// Streams all registered schools when signed in as the app owner; empty list
+/// for everyone else.
+final allSchoolsProvider = StreamProvider<List<SchoolInfo>>((ref) {
+  final isOwner = ref.watch(isOwnerDevProvider).valueOrNull ?? false;
+  if (!isOwner) return Stream.value(const []);
+  return ref.watch(schoolRepositoryProvider).watchAllSchools();
+});
 
 /// School a pilot test account was let into by the admin (setSchoolTester).
 ///
@@ -22,13 +117,26 @@ final testerDomainProvider = StreamProvider<String?>((ref) {
   return ref.watch(schoolRepositoryProvider).watchTesterDomain(email);
 });
 
-/// The signed-in user's school domain: the test-account school if the admin
-/// listed them, else their verified email domain. Null when unknown.
+/// The signed-in user's school domain: the owner's selected school when signed
+/// in as app owner, else the test-account school if listed, else their verified
+/// email domain. Null when unknown.
 ///
 /// UZ: Tizimga kirgan foydalanuvchining maktab domeni: agar administrator ularni ro'yxatga olgan
 /// bo'lsa, test hisobi maktabi, aks holda tasdiqlangan email domeni. Noma'lum bo'lsa null.
 final schoolDomainProvider = Provider<String?>((ref) {
   ref.watch(authStateProvider);
+  final isOwner = ref.watch(isOwnerDevProvider).valueOrNull ?? false;
+  if (isOwner) {
+    final selected = ref.watch(ownerSelectedDomainProvider);
+    final schools = ref.watch(allSchoolsProvider).valueOrNull;
+    if (selected != null && selected.isNotEmpty) {
+      if (schools == null || schools.isEmpty || schools.any((s) => s.domain == selected)) {
+        return selected;
+      }
+    }
+    if (schools != null && schools.isNotEmpty) return schools.first.domain;
+    return selected;
+  }
   return ref.watch(testerDomainProvider).valueOrNull ??
       SchoolRepository.domainOf(FirebaseAuth.instance.currentUser);
 });
@@ -190,9 +298,12 @@ final assignmentProgressProvider = StreamProvider.autoDispose
 });
 
 /// Teacher/admin role of the signed-in user in their school (§5.3).
+/// App owner accounts always hold both teacher and admin roles across schools.
 ///
 /// UZ: Tizimga kirgan foydalanuvchining o'z maktabidagi o'qituvchi/admin roli (§5.3).
 final schoolRoleProvider = Provider<({bool teacher, bool admin})>((ref) {
+  final isOwner = ref.watch(isOwnerDevProvider).valueOrNull ?? false;
+  if (isOwner) return (teacher: true, admin: true);
   final info = ref.watch(schoolInfoProvider).valueOrNull;
   ref.watch(authStateProvider);
   final user = FirebaseAuth.instance.currentUser;

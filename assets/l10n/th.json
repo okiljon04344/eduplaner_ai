@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "อ่านทั้งหมดแล้ว",
   "notif_center_mark_read_error": "ไม่สามารถบันทึกสถานะการอ่านได้ โปรดลองอีกครั้ง",
   "notif_center_read_section": "อ่านแล้ว",
-  "notif_center_retry": "ลองอีกครั้ง"
+  "notif_center_retry": "ลองอีกครั้ง",
+  "update_action": "อัปเดต",
+  "update_available_body": "มีเวอร์ชันใหม่พร้อมใช้งานแล้ว",
+  "update_available_title": "มีเวอร์ชันใหม่",
+  "update_later": "ไว้ทีหลัง",
+  "update_open_failed": "ไม่สามารถเปิดหน้าอัปเดตได้",
+  "update_required_body": "โปรดอัปเดตเพื่อใช้งานต่อ",
+  "owner_reauth_action": "เข้าสู่ระบบอีกครั้ง",
+  "owner_reauth_body": "เพื่อความปลอดภัย การดำเนินการนี้ต้องเข้าสู่ระบบภายใน 1 ชั่วโมงที่ผ่านมา โปรดเข้าสู่ระบบอีกครั้ง",
+  "owner_reauth_title": "โปรดเข้าสู่ระบบอีกครั้ง",
+  "owner_refresh_role": "รีเฟรชสิทธิ์เจ้าของ",
+  "owner_refresh_role_done": "อัปเดตสิทธิ์แล้ว",
+  "owner_school_picker_empty": "ไม่มีโรงเรียนที่ลงทะเบียน",
+  "owner_school_picker_none": "เลือกโรงเรียน",
+  "owner_school_picker_title": "โรงเรียนเป้าหมาย (เจ้าของ)",
+  "owner_school_switched": "เปลี่ยนโรงเรียนแล้ว"
 }

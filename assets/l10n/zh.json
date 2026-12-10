@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "全部已读",
   "notif_center_mark_read_error": "保存已读状态失败，请重试。",
   "notif_center_read_section": "已读",
-  "notif_center_retry": "重试"
+  "notif_center_retry": "重试",
+  "update_action": "更新",
+  "update_available_body": "已有最新版本可用。",
+  "update_available_title": "有新版本可用",
+  "update_later": "稍后",
+  "update_open_failed": "无法打开更新页面",
+  "update_required_body": "请更新至最新版本以继续使用。",
+  "owner_reauth_action": "重新登录",
+  "owner_reauth_body": "为了安全，此操作需要1小时内重新登录。请再次登录。",
+  "owner_reauth_title": "请重新登录",
+  "owner_refresh_role": "刷新所有者权限",
+  "owner_refresh_role_done": "权限信息已更新",
+  "owner_school_picker_empty": "暂无已注册的学校",
+  "owner_school_picker_none": "选择学校",
+  "owner_school_picker_title": "目标学校（所有者）",
+  "owner_school_switched": "已切换目标学校"
 }

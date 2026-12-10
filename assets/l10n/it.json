@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Segna tutto letto",
   "notif_center_mark_read_error": "Impossibile salvare lo stato di lettura. Riprova.",
   "notif_center_read_section": "Letti",
-  "notif_center_retry": "Riprova"
+  "notif_center_retry": "Riprova",
+  "update_action": "Aggiorna",
+  "update_available_body": "È pronta una versione più recente.",
+  "update_available_title": "Nuova versione disponibile",
+  "update_later": "Più tardi",
+  "update_open_failed": "Impossibile aprire la pagina di aggiornamento",
+  "update_required_body": "Aggiorna per continuare.",
+  "owner_reauth_action": "Accedi di nuovo",
+  "owner_reauth_body": "Per sicurezza, questa operazione richiede un accesso effettuato nell'ultima ora. Accedi nuovamente.",
+  "owner_reauth_title": "Accedi di nuovo",
+  "owner_refresh_role": "Aggiorna permessi proprietario",
+  "owner_refresh_role_done": "Permessi aggiornati",
+  "owner_school_picker_empty": "Nessuna scuola registrata",
+  "owner_school_picker_none": "Seleziona una scuola",
+  "owner_school_picker_title": "Scuola selezionata (Proprietario)",
+  "owner_school_switched": "Scuola cambiata"
 }

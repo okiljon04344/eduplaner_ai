@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Mark all read",
   "notif_center_mark_read_error": "Failed to save read status. Please try again.",
   "notif_center_read_section": "Read",
-  "notif_center_retry": "Retry"
+  "notif_center_retry": "Retry",
+  "update_action": "Update",
+  "update_available_body": "A newer version is ready.",
+  "update_available_title": "New version available",
+  "update_later": "Later",
+  "update_open_failed": "Could not open update page",
+  "update_required_body": "Please update to continue.",
+  "owner_reauth_action": "Sign in again",
+  "owner_reauth_body": "For security, this action requires a sign-in within the last hour. Please sign in again.",
+  "owner_reauth_title": "Please sign in again",
+  "owner_refresh_role": "Refresh owner permissions",
+  "owner_refresh_role_done": "Permissions refreshed",
+  "owner_school_picker_empty": "No schools registered",
+  "owner_school_picker_none": "Select a school",
+  "owner_school_picker_title": "Target school (Owner)",
+  "owner_school_switched": "Switched target school"
 }

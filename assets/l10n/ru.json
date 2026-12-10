@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Прочитать все",
   "notif_center_mark_read_error": "Не удалось сохранить статус прочтения. Попробуйте еще раз.",
   "notif_center_read_section": "Прочитано",
-  "notif_center_retry": "Повторить"
+  "notif_center_retry": "Повторить",
+  "update_action": "Обновить",
+  "update_available_body": "Доступна более новая версия.",
+  "update_available_title": "Доступна новая версия",
+  "update_later": "Позже",
+  "update_open_failed": "Не удалось открыть страницу обновления",
+  "update_required_body": "Обновите приложение, чтобы продолжить.",
+  "owner_reauth_action": "Войти снова",
+  "owner_reauth_body": "В целях безопасности для этого действия требуется вход в течение последнего часа. Пожалуйста, войдите снова.",
+  "owner_reauth_title": "Пожалуйста, войдите снова",
+  "owner_refresh_role": "Обновить права владельца",
+  "owner_refresh_role_done": "Права обновлены",
+  "owner_school_picker_empty": "Нет зарегистрированных школ",
+  "owner_school_picker_none": "Выберите школу",
+  "owner_school_picker_title": "Целевая школа (Владелец)",
+  "owner_school_switched": "Школа переключена"
 }

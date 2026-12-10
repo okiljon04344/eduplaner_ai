@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Tümünü okundu yap",
   "notif_center_mark_read_error": "Okundu durumu kaydedilemedi. Lütfen tekrar deneyin.",
   "notif_center_read_section": "Okundu",
-  "notif_center_retry": "Tekrar dene"
+  "notif_center_retry": "Tekrar dene",
+  "update_action": "Güncelle",
+  "update_available_body": "Daha yeni bir sürüm hazır.",
+  "update_available_title": "Yeni sürüm mevcut",
+  "update_later": "Daha sonra",
+  "update_open_failed": "Güncelleme sayfası açılamadı",
+  "update_required_body": "Devam etmek için lütfen güncelleyin.",
+  "owner_reauth_action": "Tekrar giriş yap",
+  "owner_reauth_body": "Güvenlik nedeniyle bu işlem son 1 saat içinde giriş yapılmasını gerektirir. Lütfen tekrar giriş yapın.",
+  "owner_reauth_title": "Lütfen tekrar giriş yapın",
+  "owner_refresh_role": "Sahip izinlerini yenile",
+  "owner_refresh_role_done": "İzinler güncellendi",
+  "owner_school_picker_empty": "Kayıtlı okul yok",
+  "owner_school_picker_none": "Okul seçin",
+  "owner_school_picker_title": "Hedef okul (Sahip)",
+  "owner_school_switched": "Okul değiştirildi"
 }

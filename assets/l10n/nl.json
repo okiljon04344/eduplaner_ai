@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Alles gelezen",
   "notif_center_mark_read_error": "Opslaan van leesstatus mislukt. Probeer het opnieuw.",
   "notif_center_read_section": "Gelezen",
-  "notif_center_retry": "Opnieuw proberen"
+  "notif_center_retry": "Opnieuw proberen",
+  "update_action": "Bijwerken",
+  "update_available_body": "Een nieuwere versie is beschikbaar.",
+  "update_available_title": "Nieuwe versie beschikbaar",
+  "update_later": "Later",
+  "update_open_failed": "Kan de updatepagina niet openen",
+  "update_required_body": "Werk bij om door te gaan.",
+  "owner_reauth_action": "Opnieuw inloggen",
+  "owner_reauth_body": "Voor de veiligheid is voor deze actie een recente aanmelding (binnen 1 uur) vereist. Log opnieuw in.",
+  "owner_reauth_title": "Log opnieuw in",
+  "owner_refresh_role": "Eigenaarsrechten vernieuwen",
+  "owner_refresh_role_done": "Rechten vernieuwd",
+  "owner_school_picker_empty": "Geen scholen geregistreerd",
+  "owner_school_picker_none": "Selecteer een school",
+  "owner_school_picker_title": "Doelschool (Eigenaar)",
+  "owner_school_switched": "School gewijzigd"
 }

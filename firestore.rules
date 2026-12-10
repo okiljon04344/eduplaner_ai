@@ -51,6 +51,19 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/school_testers/$(request.auth.token.email.lower())).data.domain == d;
     }
 
+    /// App owner/developer account. Requires all 3 token conditions:
+    /// custom claim `owner == true`, verified email, and Google sign-in.
+    /// Note: Firestore rules evaluate ID token claims directly, so revoking
+    /// the owner claim takes effect here once the ID token expires (up to
+    /// 1 hour). Cloud Functions additionally verify Admin SDK revocation
+    /// (`tokensValidAfterTime`) on every call for immediate effect.
+    function isOwnerDev() {
+      return isAuth()
+        && request.auth.token.get('owner', false) == true
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com';
+    }
+
     /// 休講/変更 note: absent, null, or a string of at most 200 chars.
     function statusNoteOk(data) {
       return optStringWithin(data, 'statusNote', 200);
@@ -176,24 +189,27 @@ service cloud.firestore {
             // inDomain requires a verified email: an unverified sign-up with a
             // made-up school address must not be able to enrol in a class
             // (publishSchoolAssignment / notifyClass select by schoolDomain).
-            || inDomain(request.resource.data.schoolDomain));
+            // Owner accounts must never enrol as students of any school.
+            || (!isOwnerDev() && inDomain(request.resource.data.schoolDomain)));
     }
 
     // ── School timetable sync (server-written, Admin SDK only) ─────────────
     // Clients get single documents only, and only for their own verified
-    // email domain. No list, no write. `school_secrets` deliberately has no
-    // rule at all (implicit deny).
+    // email domain. Owners may also list schools to pick a target school.
+    // No client writes. `school_secrets` deliberately has no rule at all
+    // (implicit deny).
     match /schools/{domain} {
-      allow get: if inDomain(domain);
+      allow get: if inDomain(domain) || isOwnerDev();
+      allow list: if isOwnerDev();
     }
     // Id-based so `get` on a missing day is allowed (the app listens to all
     // 5 weekdays). Id format: {domain}_{grade}_{course}_{yyyymmdd}.
     match /school_days/{dayId} {
-      allow get: if inDomain(dayId.split('_')[0]);
+      allow get: if inDomain(dayId.split('_')[0]) || isOwnerDev();
     }
     // Id format: {domain}_{grade}_{course}.
     match /school_changes/{feedId} {
-      allow get: if inDomain(feedId.split('_')[0]);
+      allow get: if inDomain(feedId.split('_')[0]) || isOwnerDev();
     }
     // Teacher input per class-day, same id format as school_days. Written
     // only by the publishSchoolOverride Cloud Function.
@@ -205,9 +221,10 @@ service cloud.firestore {
     // Admin-only school data (pilot tester emails). Written only by Cloud
     // Functions; kept apart from schools/{domain}, which every student reads.
     match /school_admin/{domain} {
-      allow get: if isAuth() && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/schools/$(domain))
-        && request.auth.uid in staffOf(domain).get('admins', []);
+      allow get: if isOwnerDev()
+        || (isAuth() && request.auth.token.email_verified == true
+            && exists(/databases/$(database)/documents/schools/$(domain))
+            && request.auth.uid in staffOf(domain).get('admins', []));
     }
     // Staff-only half of a school: teacher emails and profiles, admin uids,
     // the Drive file link. Written only by Cloud Functions. Students of the
@@ -219,25 +236,26 @@ service cloud.firestore {
       allow get: if isSchoolTeacher(domain);
     }
     match /school_overrides/{dayId} {
-      allow get: if inDomain(dayId.split('_')[0]);
+      allow get: if inDomain(dayId.split('_')[0]) || isOwnerDev();
     }
     // お知らせボード: written only by publishSchoolNotice. Any student or
     // teacher of the school may list them (the app queries by domain and
     // filters by its own class); the rule checks the domain of every doc.
     match /school_notices/{noticeId} {
-      allow read: if inDomain(resource.data.domain);
+      allow read: if inDomain(resource.data.domain) || isOwnerDev();
     }
 
     /// Registered teacher or admin of school [d] (staffOf(d).teachers holds
-    /// lowercase emails, staffOf(d).admins holds uids).
+    /// lowercase emails, staffOf(d).admins holds uids), or the app owner.
     ///
     /// UZ: [d] maktabining ro'yxatdan o'tgan o'qituvchisi yoki admini (staffOf(d).teachers
-    /// kichik harfli emaillarni, staffOf(d).admins uid'larni saqlaydi).
+    /// kichik harfli emaillarni, staffOf(d).admins uid'larni saqlaydi), yoki ilova egasi.
     function isSchoolTeacher(d) {
-      return isAuth() && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/schools/$(d))
-        && (request.auth.uid in staffOf(d).get('admins', [])
-            || request.auth.token.email.lower() in staffOf(d).get('teachers', []));
+      return isOwnerDev()
+        || (isAuth() && request.auth.token.email_verified == true
+            && exists(/databases/$(database)/documents/schools/$(d))
+            && (request.auth.uid in staffOf(d).get('admins', [])
+                || request.auth.token.email.lower() in staffOf(d).get('teachers', [])));
     }
 
     /// Where school [d]'s admins and teachers are listed: school_staff/{d}.
@@ -259,9 +277,11 @@ service cloud.firestore {
     // so a student cannot inflate a count. A student writes and reads only
     // their own; teachers of the school list them to show the count. Other
     // students cannot see who read what. Deleted only by Cloud Functions.
+    // Owner accounts must never write student read receipts.
     function readFieldsOk(readId) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['domain', 'target', 'uid', 'at'])
+      return !isOwnerDev()
+        && d.keys().hasOnly(['domain', 'target', 'uid', 'at'])
         && d.uid == request.auth.uid
         && d.target is string && d.target.matches('^[on]_[^/]{1,180}$')
         && d.domain is string && inDomain(d.domain)
@@ -271,7 +291,7 @@ service cloud.firestore {
     // 課題配布: written only by publishSchoolAssignment. The class's students
     // get their own copy in `assignments`; this doc is the teacher's record.
     match /school_assignments/{assignmentId} {
-      allow read: if inDomain(resource.data.domain);
+      allow read: if inDomain(resource.data.domain) || isOwnerDev();
     }
     // One per (assignment, student), written only by Cloud Functions. The
     // student reads their own; teachers of the school list an assignment's.
@@ -491,6 +511,23 @@ service cloud.firestore {
         && optStringWithin(request.resource.data, 'kind', 30)
         && optStringWithin(request.resource.data, 'botId', 50)
         && optStringWithin(request.resource.data, 'refId', 100);
+    }
+
+    // ── App version config (Admin SDK only writes) ─────────────────────────
+    // Publicly readable even before login so users on the login screen can
+    // receive update prompts. Only 'android' and 'web' documents are allowed;
+    // any other doc ID and collection listings are denied.
+    // SECURITY: Never store secrets, tokens, or personal data in app_config.
+    match /app_config/{platform} {
+      allow get: if platform in ['android', 'web'];
+      allow write: if false;
+    }
+
+    // ── Owner audit log (Admin SDK only) ───────────────────────────────────
+    // Written exclusively by Cloud Functions and local Admin SDK scripts.
+    // No client (not even the owner) may read or write audit records.
+    match /owner_audit/{auditId} {
+      allow read, write: if false;
     }
   }
 }

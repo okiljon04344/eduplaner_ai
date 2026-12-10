@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "सभी को पढ़ा करें",
   "notif_center_mark_read_error": "पढ़ा स्थिति सहेजने में विफल। कृपया पुनः प्रयास करें।",
   "notif_center_read_section": "पढ़ा गया",
-  "notif_center_retry": "पुनः प्रयास करें"
+  "notif_center_retry": "पुनः प्रयास करें",
+  "update_action": "अपडेट करें",
+  "update_available_body": "नया संस्करण उपलब्ध है।",
+  "update_available_title": "नया संस्करण उपलब्ध है",
+  "update_later": "बाद में",
+  "update_open_failed": "अपडेट पेज नहीं खुल सका",
+  "update_required_body": "जारी रखने के लिए कृपया अपडेट करें।",
+  "owner_reauth_action": "फिर से साइन इन करें",
+  "owner_reauth_body": "सुरक्षा के लिए, इस कार्य के लिए पिछले 1 घंटे के भीतर साइन इन आवश्यक है। कृपया फिर से साइन इन करें।",
+  "owner_reauth_title": "कृपया फिर से साइन इन करें",
+  "owner_refresh_role": "ओनर अनुमतियां रीफ्रेश करें",
+  "owner_refresh_role_done": "अनुमतियां अपडेट की गईं",
+  "owner_school_picker_empty": "कोई स्कूल पंजीकृत नहीं है",
+  "owner_school_picker_none": "स्कूल चुनें",
+  "owner_school_picker_title": "लक्षित स्कूल (ओनर)",
+  "owner_school_switched": "स्कूल बदल दिया गया"
 }

@@ -6,6 +6,7 @@ import { reconcileOverrides } from './overrides.js';
 import { groupByLang, pt, recipientOf } from './push_i18n.js';
 import { validateXlsxZip } from './timetable_import.js';
 import { loadSchool, staffRef } from './staff.js';
+import { filterOutOwnerUsers } from './owner.js';
 
 const BATCH_MAX = 450;
 const FEED_MAX = 30;
@@ -160,14 +161,15 @@ export async function sendAll(sendMulticast, recipients, message, route = '/time
 // UZ: Har bir chaqiruvchi push qilganda e'lon / topshiriq / jadvalni allaqachon yozib bo'lgan.
 // Shuning uchun push xatosi chaqiruvni yiqitmasligi kerak: o'qituvchi qayta yuborib, hammasini
 // ikki marta e'lon qilardi. Xato log qilinadi va 0 deb hisoblanadi.
-export async function notifyClass(domain, grade, course, message, { db, sendMulticast }, route) {
+export async function notifyClass(domain, grade, course, message, { db, sendMulticast, auth }, route) {
   try {
     let query = db.collection('users')
       .where('schoolDomain', '==', domain)
       .where('grade', '==', String(grade));
     if (course != null) query = query.where('course', '==', course);
     const snap = await query.get();
-    const recipients = snap.docs.map((d) => ({ ...recipientOf(d.data()), ref: d.ref })).filter((r) => r.token);
+    const docs = await filterOutOwnerUsers(snap.docs, { auth });
+    const recipients = docs.map((d) => ({ ...recipientOf(d.data()), ref: d.ref })).filter((r) => r.token);
     if (!recipients.length) return 0;
     await sendAll(sendMulticast, recipients, message, route);
     return recipients.length;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,8 @@ import 'core/router/app_router.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'features/app_update/providers/app_update_provider.dart';
+import 'features/app_update/widgets/app_update_dialog.dart';
 import 'features/auth/models/user_model.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/onboarding/providers/onboarding_provider.dart';
@@ -42,18 +45,38 @@ class EduPlannerApp extends ConsumerStatefulWidget {
   ConsumerState<EduPlannerApp> createState() => _EduPlannerAppState();
 }
 
-class _EduPlannerAppState extends ConsumerState<EduPlannerApp> {
+class _EduPlannerAppState extends ConsumerState<EduPlannerApp>
+    with WidgetsBindingObserver {
+  Timer? _updateTimer;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     NotificationService.pendingRoute.addListener(_handlePendingRoute);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _handlePendingRoute());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlePendingRoute();
+      ref.read(appUpdateProvider.notifier).checkForUpdate();
+    });
+    _updateTimer = Timer.periodic(
+      const Duration(minutes: 30),
+      (_) => ref.read(appUpdateProvider.notifier).checkForUpdate(),
+    );
   }
 
   @override
   void dispose() {
+    _updateTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     NotificationService.pendingRoute.removeListener(_handlePendingRoute);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(appUpdateProvider.notifier).checkForUpdate();
+    }
   }
 
   void _handlePendingRoute() {
@@ -121,7 +144,12 @@ class _EduPlannerAppState extends ConsumerState<EduPlannerApp> {
         darkTheme: AppTheme.dark,
         themeMode: themeMode,
         routerConfig: router,
-        builder: (context, child) => booting ? const _SplashScreen() : child!,
+        builder: (context, child) => AppUpdateOverlayHost(
+          suppress: booting,
+          child: booting
+              ? const _SplashScreen()
+              : (child ?? const SizedBox.shrink()),
+        ),
         debugShowCheckedModeBanner: false,
         locale: flutterLocale,
         supportedLocales: const [

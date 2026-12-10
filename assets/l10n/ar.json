@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "تحديد الكل كمقروء",
   "notif_center_mark_read_error": "فشل حفظ حالة القراءة. حاول مرة أخرى",
   "notif_center_read_section": "مقروء",
-  "notif_center_retry": "إعادة المحاولة"
+  "notif_center_retry": "إعادة المحاولة",
+  "update_action": "تحديث",
+  "update_available_body": "يتوفر إصدار أحدث.",
+  "update_available_title": "يتوفر إصدار جديد",
+  "update_later": "لاحقًا",
+  "update_open_failed": "تعذر فتح صفحة التحديث",
+  "update_required_body": "يرجى التحديث للمتابعة.",
+  "owner_reauth_action": "تسجيل الدخول مجددًا",
+  "owner_reauth_body": "لأسباب أمنية، يتطلب هذا الإجراء تسجيل الدخول خلال الساعة الماضية. يرجى تسجيل الدخول مجددًا.",
+  "owner_reauth_title": "يرجى تسجيل الدخول مجددًا",
+  "owner_refresh_role": "تحديث صلاحيات المالك",
+  "owner_refresh_role_done": "تم تحديث الصلاحيات",
+  "owner_school_picker_empty": "لا توجد مدارس مسجلة",
+  "owner_school_picker_none": "اختر مدرسة",
+  "owner_school_picker_title": "المدرسة المستهدفة (المالك)",
+  "owner_school_switched": "تم تبديل المدرسة"
 }

@@ -273,9 +273,11 @@ NoticesReadSummary calculateNoticesReadSummary(List<NoticeReadItem> items) {
 ///
 /// UZ: Cloud Functions orqali sinf identifikatori bo'yicha kalitlangan talabalar soni xaritasini oladi.
 final classSizesProvider = FutureProvider.autoDispose<Map<String, int>>((ref) async {
+  final domain = ref.watch(schoolDomainProvider);
+  if (domain == null || domain.isEmpty) return const {};
   try {
     final callable = FunctionsService.callable('getSchoolClassSizes');
-    final res = await callable();
+    final res = await callable({'domain': domain});
     final data = res.data;
     if (data is Map && data['sizes'] is Map) {
       final sizes = data['sizes'] as Map;

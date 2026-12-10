@@ -741,5 +741,20 @@
   "notif_center_mark_all_read": "Marcar tudo lido",
   "notif_center_mark_read_error": "Falha ao salvar o status de leitura. Tente novamente.",
   "notif_center_read_section": "Lido",
-  "notif_center_retry": "Tentar novamente"
+  "notif_center_retry": "Tentar novamente",
+  "update_action": "Atualizar",
+  "update_available_body": "Uma versão mais recente está pronta.",
+  "update_available_title": "Nova versão disponível",
+  "update_later": "Depois",
+  "update_open_failed": "Não foi possível abrir a página de atualização",
+  "update_required_body": "Atualize para continuar.",
+  "owner_reauth_action": "Entrar novamente",
+  "owner_reauth_body": "Por segurança, esta ação requer um login feito na última hora. Entre novamente.",
+  "owner_reauth_title": "Entre novamente",
+  "owner_refresh_role": "Atualizar permissões de proprietário",
+  "owner_refresh_role_done": "Permissões atualizadas",
+  "owner_school_picker_empty": "Nenhuma escola cadastrada",
+  "owner_school_picker_none": "Selecionar escola",
+  "owner_school_picker_title": "Escola alvo (Proprietário)",
+  "owner_school_switched": "Escola alterada"
 }

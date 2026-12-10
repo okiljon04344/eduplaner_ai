@@ -15,6 +15,7 @@ import '../models/school.dart';
 import '../models/school_notice.dart';
 import '../school_providers.dart';
 import '../widgets/day_group_card.dart';
+import '../widgets/owner_school_picker.dart';
 import '../widgets/school_notices_card.dart';
 import '../widgets/teacher_scaffold.dart';
 import 'board_screen.dart';
@@ -211,6 +212,7 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     try {
       final res = await FunctionsService.callable(existing == null ? 'publishSchoolNotice' : 'updateSchoolNotice')
           .call<Map>({
+        'domain': widget.info.domain,
         if (existing != null) 'id': existing.id,
         'grade': _grade,
         'course': _course,
@@ -239,7 +241,8 @@ class _NoticeFormState extends ConsumerState<_NoticeForm> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _toast(context, _callError(e), error: true);
+      if (await handleOwnerReauthError(context, ref, e)) return;
+      if (mounted) _toast(context, _callError(e), error: true);
     }
   }
 
@@ -428,7 +431,7 @@ class _SentNotice extends ConsumerWidget {
             IconButton(
               tooltip: AppStrings.t('common_delete'),
               icon: Icon(Icons.delete_outline_rounded, color: AppColors.textMuted),
-              onPressed: () => _delete(context),
+              onPressed: () => _delete(context, ref),
             ),
         ],
       ),
@@ -449,14 +452,18 @@ class _SentNotice extends ConsumerWidget {
     );
   }
 
-  Future<void> _delete(BuildContext context) async {
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
     final ok = await showConfirmDialog(context,
         title: AppStrings.t('common_delete'), message: AppStrings.t('notice_delete_confirm'));
     if (!ok || !context.mounted) return;
     try {
-      await FunctionsService.callable('deleteSchoolNotice').call({'id': notice.id});
+      await FunctionsService.callable('deleteSchoolNotice').call(
+        withSchoolDomain(ref, {'id': notice.id}),
+      );
       if (context.mounted) _toast(context, AppStrings.t('teacher_admin_removed'));
     } catch (e) {
+      if (!context.mounted) return;
+      if (await handleOwnerReauthError(context, ref, e)) return;
       if (context.mounted) _toast(context, _callError(e), error: true);
     }
   }
