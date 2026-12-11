@@ -22,6 +22,14 @@ import '../../features/timetable/models/class_model.dart';
 abstract class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+
+  /// Lets a test drive the scheduling methods without [initialize], which
+  /// needs Firebase.
+  ///
+  /// UZ: Testga rejalashtirish metodlarini Firebase talab qiladigan [initialize] siz
+  /// ishga tushirish imkonini beradi.
+  @visibleForTesting
+  static set initializedForTest(bool value) => _initialized = value;
   static bool _enabled = true;
   static bool _exactAllowed = false;
 
@@ -174,6 +182,19 @@ abstract class NotificationService {
       onDidReceiveNotificationResponse: _onNotificationTap,
     );
     _initialized = true;
+    // Reminder ids moved from String.hashCode to [stableId]: drop once what was
+    // scheduled under the old ids; the streams reschedule everything on load.
+    // UZ: Eslatma id'lari String.hashCode dan [stableId] ga o'tdi: eski id'lar ostida
+    // rejalashtirilganini bir marta o'chiramiz; oqimlar yuklanganda hammasini qayta rejalashtiradi.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('notif_stable_ids') != true) {
+        await _plugin.cancelAll();
+        await prefs.setBool('notif_stable_ids', true);
+      }
+    } catch (e) {
+      debugPrint('Notification id migration error: $e');
+    }
     // FCM pushes name this channel; it must exist before the first one lands
     // or Android files them under its fallback "Miscellaneous" channel.
     // UZ: FCM push'lari ushbu kanal nomini ko'rsatadi; u birinchisi kelishidan oldin mavjud
@@ -365,7 +386,7 @@ abstract class NotificationService {
   static Future<void> setEnabled(
     bool enabled, {
     String? uid,
-    Iterable<ClassModel> classes = const [],
+    Iterable<ClassModel>? classes,
     Iterable<AssignmentModel> assignments = const [],
   }) async {
     _enabled = enabled;
@@ -403,23 +424,37 @@ abstract class NotificationService {
   /// UZ: Xabarnomalar ishga tushirilgan va yoqilgan bo'lsa, [classes] va tugallanmagan [assignments]
   /// uchun mahalliy eslatmalarni rejalashtiradi. Unit testlarda ([initialize] chaqirilmagan) yoki
   /// xabarnomalar o'chirilgan bo'lsa xavfsiz no-op.
+  ///
+  /// [classes] left null means "this caller does not know the timetable":
+  /// class and morning reminders are not touched. An empty list means the
+  /// user has no classes and clears them. The assignments stream passes no
+  /// classes; with an empty-list default its first sync cancelled all seven
+  /// 7:00 digests whenever it ran after the timetable's.
+  ///
+  /// UZ: [classes] null qoldirilsa, bu "chaqiruvchi jadvalni bilmaydi" degani: dars va
+  /// ertalabki eslatmalarga tegilmaydi. Bo'sh ro'yxat foydalanuvchida dars yo'qligini
+  /// bildiradi va ularni tozalaydi. Topshiriqlar oqimi classes uzatmaydi; sukut bo'yicha
+  /// bo'sh ro'yxat bilan uning birinchi sinxronizatsiyasi jadvalnikidan keyin ishlasa,
+  /// 7:00 dagi yettita xulosaning hammasini bekor qilardi.
   static Future<void> syncAllReminders({
-    Iterable<ClassModel> classes = const [],
+    Iterable<ClassModel>? classes,
     Iterable<AssignmentModel> assignments = const [],
   }) async {
     if (!_initialized || !_enabled) return;
     await refreshExactAlarmPermission();
-    for (final c in classes) {
-      try {
-        await scheduleClassReminder(c);
-      } catch (e) {
-        debugPrint('Class reminder sync error: $e');
+    if (classes != null) {
+      for (final c in classes) {
+        try {
+          await scheduleClassReminder(c);
+        } catch (e) {
+          debugPrint('Class reminder sync error: $e');
+        }
       }
-    }
-    try {
-      await scheduleMorningReminders(classes);
-    } catch (e) {
-      debugPrint('Morning reminder sync error: $e');
+      try {
+        await scheduleMorningReminders(classes);
+      } catch (e) {
+        debugPrint('Morning reminder sync error: $e');
+      }
     }
     for (final a in assignments) {
       if (a.status == AssignmentStatus.completed) continue;
@@ -436,6 +471,29 @@ abstract class NotificationService {
   /// UZ: Hafta kunlari bo'yicha (1..7) ertalabki xulosa xabarnomalari uchun barqaror xabarnoma id si.
   @visibleForTesting
   static int morningReminderId(int weekday) => 7000 + weekday;
+
+  /// Notification id for a document id or other key (FNV-1a, 30 bits so the
+  /// `+1` / `+2` siblings stay inside Android's int32). `String.hashCode` is
+  /// not promised to be the same after an SDK upgrade, and a reminder whose
+  /// id changed can no longer be cancelled.
+  ///
+  /// UZ: Hujjat id'si yoki boshqa kalit uchun bildirishnoma id'si (FNV-1a, 30 bit: `+1` /
+  /// `+2` qo'shnilari Android int32 ichida qolishi uchun). `String.hashCode` SDK
+  /// yangilanganidan keyin o'zgarmasligi kafolatlanmagan, id'si o'zgargan eslatmani esa
+  /// endi bekor qilib bo'lmaydi.
+  @visibleForTesting
+  static int stableId(String key) {
+    var h = 0x811c9dc5;
+    for (final unit in key.codeUnits) {
+      h ^= unit;
+      // 32-bit multiply by the FNV prime 0x01000193 as shifts: exact on web too,
+      // where a plain multiply would leave the 53-bit integer range.
+      // UZ: FNV tub soni 0x01000193 ga 32-bitli ko'paytirish siljishlar orqali: oddiy
+      // ko'paytirish 53-bitli butun son oralig'idan chiqib ketadigan web'da ham aniq.
+      h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) & 0xffffffff;
+    }
+    return h & 0x3fffffff;
+  }
 
   /// Morning digest title key `notif_morning_title` ("今日の授業は{n}コマ").
   ///
@@ -591,9 +649,9 @@ abstract class NotificationService {
     if (weekday == null || start == null) return;
 
     // Clear previous schedules: cancelClassReminders cancels both the old
-    // per-class morning reminder id (c.id.hashCode) and the pre-class reminder id.
+    // per-class morning reminder id (stableId(c.id)) and the pre-class reminder id.
     // UZ: Oldingi rejalarni tozalash: cancelClassReminders har bir dars uchun eski ertalabki eslatma
-    // id sini (c.id.hashCode) ham, darsdan oldingi eslatma id sini ham bekor qiladi.
+    // id sini (stableId(c.id)) ham, darsdan oldingi eslatma id sini ham bekor qiladi.
     await cancelClassReminders(c.id);
     if (!_enabled) return;
 
@@ -607,10 +665,10 @@ abstract class NotificationService {
       beforeClass = beforeClass.add(const Duration(days: 7));
     }
 
-    // Keep pre-class reminder unchanged (id: c.id.hashCode + 1) with payload '/timetable'.
-    // UZ: Darsdan oldingi eslatmani '/timetable' payload'i bilan o'zgarishsiz qoldiring (id: c.id.hashCode + 1).
+    // Keep pre-class reminder unchanged (id: stableId(c.id) + 1) with payload '/timetable'.
+    // UZ: Darsdan oldingi eslatmani '/timetable' payload'i bilan o'zgarishsiz qoldiring (id: stableId(c.id) + 1).
     await _schedule(
-      c.id.hashCode + 1,
+      stableId(c.id) + 1,
       AppStrings.t('notif_class_rem_title'),
       classReminderText('notif_class_rem_soon', c),
       beforeClass,
@@ -621,8 +679,8 @@ abstract class NotificationService {
 
   static Future<void> cancelClassReminders(String id) {
     return Future.wait([
-      _plugin.cancel(id.hashCode),
-      _plugin.cancel(id.hashCode + 1),
+      _plugin.cancel(stableId(id)),
+      _plugin.cancel(stableId(id) + 1),
     ]);
   }
 
@@ -665,7 +723,7 @@ abstract class NotificationService {
     final cancels = <Future<void>>[];
     for (final date in dayDates) {
       for (final p in periods) {
-        cancels.add(_plugin.cancel('school_${date}_${p.key}'.hashCode));
+        cancels.add(_plugin.cancel(stableId('school_${date}_${p.key}')));
       }
     }
     if (cancels.isNotEmpty) {
@@ -706,7 +764,7 @@ abstract class NotificationService {
         final reminderTime = startDt.subtract(const Duration(minutes: 30));
         if (!reminderTime.isAfter(now)) continue;
 
-        final id = 'school_${dateStr}_${slot.period}'.hashCode;
+        final id = stableId('school_${dateStr}_${slot.period}');
         final body = schoolReminderText(slot, p);
         schedules.add(_schedule(id, title, body, reminderTime, payload: '/timetable'));
       }
@@ -764,22 +822,22 @@ abstract class NotificationService {
     // birma-bir emas, parallel ravishda rejalashtiring.
     final futures = <Future<void>>[];
     if (threeDaysBefore.isAfter(now)) {
-      futures.add(_schedule(a.id.hashCode, title, AppStrings.t('notif_assign_rem_3d', args), threeDaysBefore, payload: '/assignments'));
+      futures.add(_schedule(stableId(a.id), title, AppStrings.t('notif_assign_rem_3d', args), threeDaysBefore, payload: '/assignments'));
     }
     if (oneDayBefore.isAfter(now)) {
-      futures.add(_schedule(a.id.hashCode + 1, title, AppStrings.t('notif_assign_rem_1d', args), oneDayBefore, payload: '/assignments'));
+      futures.add(_schedule(stableId(a.id) + 1, title, AppStrings.t('notif_assign_rem_1d', args), oneDayBefore, payload: '/assignments'));
     }
     if (onDueDay.isAfter(now)) {
-      futures.add(_schedule(a.id.hashCode + 2, title, AppStrings.t('notif_assign_rem_today', args), onDueDay, payload: '/assignments'));
+      futures.add(_schedule(stableId(a.id) + 2, title, AppStrings.t('notif_assign_rem_today', args), onDueDay, payload: '/assignments'));
     }
     await Future.wait(futures);
   }
 
   static Future<void> cancelAssignmentReminders(String id) {
     return Future.wait([
-      _plugin.cancel(id.hashCode),
-      _plugin.cancel(id.hashCode + 1),
-      _plugin.cancel(id.hashCode + 2),
+      _plugin.cancel(stableId(id)),
+      _plugin.cancel(stableId(id) + 1),
+      _plugin.cancel(stableId(id) + 2),
     ]);
   }
 }

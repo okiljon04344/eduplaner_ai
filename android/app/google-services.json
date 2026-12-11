@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "351731284172-3g300oh74vtgfuf5d20i812bimaplgkf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.eduplanner.app",
+            "certificate_hash": "78c0f02c759b6171e28c0a117a8c993c770bc7bb"
+          }
+        },
+        {
           "client_id": "351731284172-otjui1bgad0sp5op1q9k153s1482gsg9.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -43,7 +51,7 @@
               "client_id": "351731284172-2gu8a8lmf6gadhmhoon4b4p01i06e4do.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.eduplanner.app"
+                "bundle_id": "com.example.eduplannerAi"
               }
             }
           ]
@@ -87,7 +95,7 @@
               "client_id": "351731284172-2gu8a8lmf6gadhmhoon4b4p01i06e4do.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.eduplanner.app"
+                "bundle_id": "com.example.eduplannerAi"
               }
             }
           ]

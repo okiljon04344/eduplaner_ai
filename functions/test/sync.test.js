@@ -71,6 +71,7 @@ class FakeDb {
     return q;
   }
   getAll(...refs) { return Promise.all(refs.map((r) => r.get())); }
+  runTransaction(fn) { return fn({ get: (r) => r.get(), set: (r, d, o) => r.set(d, o) }); }
   batch() {
     const ops = [];
     return {
@@ -129,8 +130,13 @@ test('syncSchool writes days and sends one push per changed class', async () => 
   assert.equal([...t.db.docs.keys()].filter((p) => p.startsWith('school_changes/')).length, 0);
   const school = t.db.docs.get(`schools/${DOMAIN}`);
   assert.equal(school.sync.status, 'ok');
-  assert.equal(school.file.id, 'f1');
-  assert.equal(school.file.modifiedTime, 'm1');
+  // Staff-only fields were moved out of the student-readable doc.
+  assert.equal(school.file, undefined);
+  assert.equal(school.admins, undefined);
+  const staff = t.db.docs.get(`school_staff/${DOMAIN}`);
+  assert.deepEqual(staff.admins, ['admin1']);
+  assert.equal(staff.file.id, 'f1');
+  assert.equal(staff.file.modifiedTime, 'm1');
   assert.equal(school.periods.length, 4);
 
   // Pre-seed a full change feed for one class, then re-sync with a changed file.
@@ -248,11 +254,12 @@ test('releaseSchoolAdmin drops the admin and their Drive token', async () => {
   db.seed('school_secrets/b.jp', { refreshToken: 'r', linkedBy: 'other' });
   db.seed('schools/c.jp', { admins: ['x'] });
   assert.equal(await releaseSchoolAdmin(db, 'u1', 'DEL'), 2);
-  assert.deepEqual(db.docs.get('schools/a.jp'), { admins: ['u2'], file: 'DEL' });
+  assert.deepEqual(db.docs.get('school_staff/a.jp'), { admins: ['u2'], file: 'DEL' });
   assert.equal(db.docs.has('school_secrets/a.jp'), false);
-  assert.deepEqual(db.docs.get('schools/b.jp'), { admins: [], file: { id: 'g' } });
+  assert.deepEqual(db.docs.get('school_staff/b.jp'), { admins: [], file: { id: 'g' } });
   assert.equal(db.docs.has('school_secrets/b.jp'), true);
-  assert.deepEqual(db.docs.get('schools/c.jp'), { admins: ['x'] });
+  assert.deepEqual(db.docs.get('school_staff/c.jp'), { admins: ['x'] });
+  assert.deepEqual(db.docs.get('schools/a.jp'), {});
 });
 
 test('linkSchoolStart rejects tokens without matching hd', () => {
@@ -305,6 +312,11 @@ test('google helpers', async () => {
     assert.match(calls[0].url, /\/files\/f\/export\?mimeType=application\/vnd\.openxmlformats/);
     await downloadXlsx('at', { id: 'f', mimeType: 'application/octet-stream' });
     assert.match(calls[1].url, /\/files\/f\?alt=media&supportsAllDrives=true/);
+    assert.ok(calls[0].init.signal instanceof AbortSignal, 'every Google call has a timeout');
+  });
+  const big = { 'content-length': String(10 * 1024 * 1024 + 1) };
+  await withFetch(() => new Response(new Uint8Array(3), { headers: big }), async () => {
+    await assert.rejects(downloadXlsx('at', { id: 'f', mimeType: 'application/octet-stream' }), /larger than 10 MB/);
   });
 });
 
@@ -438,6 +450,14 @@ test('canEditSlot: admin, homeroom, or the named lesson teacher only', () => {
   assert.ok(!canEditSlot(school, 'u2', 'suzuki@school.example.jp', { ...OV, course: '観光' }, eng, day));
   assert.ok(!canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, { ...eng, teacher: '佐藤' }, day));
   assert.ok(!canEditSlot(school, 'u3', 'noname@school.example.jp', OV, eng, day));
+  // The whole name must match: 田中 is not 小田中 or 田中花子, but is one of 佐藤・田中先生.
+  const tanaka = (teacher) => canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, { ...eng, teacher }, day);
+  assert.ok(!tanaka('小田中'));
+  assert.ok(!tanaka('田中花子【102】'));
+  assert.ok(tanaka('佐藤・田中先生'));
+  assert.ok(tanaka('田 中（102）'));
+  assert.ok(!canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, null, [{ teacher: '小田中' }]));
+  assert.ok(canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, null, [{ teacher: '佐藤' }, { teacher: '田中' }]));
   assert.ok(!canEditSlot(school, 'u4', 'other@school.example.jp', OV, eng, day), 'no profile');
   // Empty slot (補講): anyone teaching the class that day.
   assert.ok(canEditSlot(school, 'u1', 'tanaka@school.example.jp', OV, null, day));

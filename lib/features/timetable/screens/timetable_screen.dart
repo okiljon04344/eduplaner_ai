@@ -27,7 +27,11 @@ import '../widgets/school_week_grid.dart';
 /// UZ: Dars jadvali tabi — kunlar qatori (月火水木金) + to'q-neon dizayn namunasiga mos keladigan
 /// o'sha kungi darslarning vertikal vaqt shkalasi.
 class TimetableScreen extends ConsumerStatefulWidget {
-  const TimetableScreen({super.key});
+  /// Optional `YYYY-MM-DD` date string (e.g. from Notification Center) to jump
+  /// directly to that week and weekday tab.
+  final String? initialDate;
+
+  const TimetableScreen({super.key, this.initialDate});
 
   @override
   ConsumerState<TimetableScreen> createState() => _TimetableScreenState();
@@ -65,7 +69,31 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   @override
   void initState() {
     super.initState();
-    final weekday = DateTime.now().weekday; // 1=Mon .. 7=Sun
+    _applyInitialDate(widget.initialDate);
+  }
+
+  @override
+  void didUpdateWidget(covariant TimetableScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != oldWidget.initialDate &&
+        widget.initialDate != null) {
+      setState(() => _applyInitialDate(widget.initialDate));
+    }
+  }
+
+  void _applyInitialDate(String? rawDate) {
+    final now = DateTime.now();
+    final parsed = rawDate == null ? null : DateTime.tryParse(rawDate);
+    if (parsed != null) {
+      final targetMonday = _mondayOf(parsed);
+      final currentMonday = _mondayOf(now);
+      _weekOffset = DateHelper.daysBetween(targetMonday, currentMonday) ~/ 7;
+      _selectedDay =
+          (parsed.weekday >= 1 && parsed.weekday <= 5) ? parsed.weekday - 1 : 0;
+      return;
+    }
+    _weekOffset = 0;
+    final weekday = now.weekday; // 1=Mon .. 7=Sun
     _selectedDay = (weekday >= 1 && weekday <= 5) ? weekday - 1 : 0;
   }
 

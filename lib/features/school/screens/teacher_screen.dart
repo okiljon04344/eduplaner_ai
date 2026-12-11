@@ -15,6 +15,7 @@ import '../../../core/utils/responsive.dart';
 import '../../timetable/widgets/school_slot_card.dart';
 import '../models/school.dart';
 import '../school_providers.dart';
+import '../widgets/owner_school_picker.dart';
 import '../widgets/teacher_scaffold.dart';
 
 const _kWeekdays = ['月', '火', '水', '木', '金'];
@@ -92,6 +93,7 @@ class _TeacherScreenState extends ConsumerState<TeacherScreen> {
           const <String, SchoolDay>{};
       final today = DateTime(now.year, now.month, now.day);
 
+      final isOwner = ref.watch(isOwnerDevProvider).valueOrNull ?? false;
       final wide = context.screenWidth >= 1100;
       void tap(DateTime date, SchoolPeriod period, SchoolSlot? slot) {
         final allowed = info.canEdit(
@@ -101,6 +103,7 @@ class _TeacherScreenState extends ConsumerState<TeacherScreen> {
           course: course,
           slot: slot,
           dayTeachers: week[DateHelper.dayKey(date)]?.slots.map((s) => s.teacher) ?? const [],
+          isOwner: isOwner,
         );
         if (!allowed) {
           _toast(context, AppStrings.t('teacher_no_edit_slot'), error: true);
@@ -419,11 +422,17 @@ class _TesterSectionState extends ConsumerState<_TesterSection> {
     if (_busy || email.trim().isEmpty) return;
     setState(() => _busy = true);
     try {
-      await FunctionsService.callable('setSchoolTester').call({'email': email.trim(), 'add': add});
+      await FunctionsService.callable('setSchoolTester').call({
+        'domain': widget.info.domain,
+        'email': email.trim(),
+        'add': add,
+      });
       if (!mounted) return;
       if (add) _email.clear();
       _toast(context, AppStrings.t(add ? 'teacher_admin_added' : 'teacher_admin_removed'));
     } catch (e) {
+      if (!mounted) return;
+      if (await handleOwnerReauthError(context, ref, e)) return;
       if (mounted) _toast(context, _callError(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -894,7 +903,7 @@ Future<void> showOverrideSheet(
 /// 休講・教室変更・補講・メモ input for one slot (§9.2-2).
 ///
 /// UZ: Bitta dars soati uchun 休講・教室変更・補講・メモ kiritmasi (§9.2-2).
-class _OverrideSheet extends StatefulWidget {
+class _OverrideSheet extends ConsumerStatefulWidget {
   final int grade;
   final String course;
   final DateTime date;
@@ -918,10 +927,10 @@ class _OverrideSheet extends StatefulWidget {
   });
 
   @override
-  State<_OverrideSheet> createState() => _OverrideSheetState();
+  ConsumerState<_OverrideSheet> createState() => _OverrideSheetState();
 }
 
-class _OverrideSheetState extends State<_OverrideSheet> {
+class _OverrideSheetState extends ConsumerState<_OverrideSheet> {
   late SchoolOverrideKind _kind = widget.initialKind ??
       (widget.slot == null ? SchoolOverrideKind.makeup : SchoolOverrideKind.cancelled);
   final _room = TextEditingController();
@@ -987,17 +996,19 @@ class _OverrideSheetState extends State<_OverrideSheet> {
     }
     setState(() => _busy = true);
     try {
-      final res = await FunctionsService.callable('publishSchoolOverride').call<Map>({
-        'grade': widget.grade,
-        'course': widget.course,
-        'date': DateHelper.dayKey(widget.date),
-        'period': widget.period.key,
-        'kind': kind,
-        'subject': _subject.text,
-        'teacher': _teacher.text,
-        'room': _room.text,
-        'note': _note.text,
-      });
+      final res = await FunctionsService.callable('publishSchoolOverride').call<Map>(
+        withSchoolDomain(ref, {
+          'grade': widget.grade,
+          'course': widget.course,
+          'date': DateHelper.dayKey(widget.date),
+          'period': widget.period.key,
+          'kind': kind,
+          'subject': _subject.text,
+          'teacher': _teacher.text,
+          'room': _room.text,
+          'note': _note.text,
+        }),
+      );
       if (!mounted) return;
       final pushed = (res.data['pushed'] as num?)?.toInt() ?? 0;
       _toast(context,
@@ -1010,7 +1021,8 @@ class _OverrideSheetState extends State<_OverrideSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _toast(context, _callError(e), error: true);
+      if (await handleOwnerReauthError(context, ref, e)) return;
+      if (mounted) _toast(context, _callError(e), error: true);
     }
   }
 
@@ -1121,15 +1133,15 @@ class _OverrideSheetState extends State<_OverrideSheet> {
 /// Admin-only teacher registration (§5.3) plus a link to the file-link page.
 ///
 /// UZ: Faqat admin uchun o'qituvchilarni ro'yxatdan o'tkazish (§5.3) va faylga havola sahifasiga havola.
-class _TeacherRegistry extends StatefulWidget {
+class _TeacherRegistry extends ConsumerStatefulWidget {
   final SchoolInfo info;
   const _TeacherRegistry({required this.info});
 
   @override
-  State<_TeacherRegistry> createState() => _TeacherRegistryState();
+  ConsumerState<_TeacherRegistry> createState() => _TeacherRegistryState();
 }
 
-class _TeacherRegistryState extends State<_TeacherRegistry> {
+class _TeacherRegistryState extends ConsumerState<_TeacherRegistry> {
   final _email = TextEditingController();
   final _name = TextEditingController();
   ({int grade, String course})? _homeroom;
@@ -1142,15 +1154,24 @@ class _TeacherRegistryState extends State<_TeacherRegistry> {
     super.dispose();
   }
 
-  Future<void> _call(String fn, Map<String, Object?> data, String okKey) async {
-    if (_busy) return;
+  /// True when the call succeeded.
+  ///
+  /// UZ: Chaqiruv muvaffaqiyatli bo'lsa true.
+  Future<bool> _call(String fn, Map<String, Object?> data, String okKey) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
-      await FunctionsService.callable(fn).call(data);
-      if (!mounted) return;
-      _toast(context, AppStrings.t(okKey));
+      await FunctionsService.callable(fn).call({
+        'domain': widget.info.domain,
+        ...data,
+      });
+      if (mounted) _toast(context, AppStrings.t(okKey));
+      return true;
     } catch (e) {
+      if (!mounted) return false;
+      if (await handleOwnerReauthError(context, ref, e)) return false;
       if (mounted) _toast(context, _callError(e), error: true);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1159,13 +1180,15 @@ class _TeacherRegistryState extends State<_TeacherRegistry> {
   Future<void> _add() async {
     if (_email.text.trim().isEmpty) return;
     final h = _homeroom;
-    await _call('setSchoolTeacher', {
+    final ok = await _call('setSchoolTeacher', {
       'email': _email.text.trim(),
       'add': true,
       'name': _name.text.trim(),
       'homeroom': h == null ? null : {'grade': h.grade, 'course': h.course},
     }, 'teacher_admin_added');
-    if (!mounted) return;
+    // On failure the form keeps what was typed so the admin can fix and resend.
+    // UZ: Xato bo'lsa forma kiritilganini saqlaydi, admin tuzatib qayta yuborishi uchun.
+    if (!ok || !mounted) return;
     _email.clear();
     _name.clear();
     setState(() => _homeroom = null);

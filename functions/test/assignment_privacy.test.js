@@ -533,7 +533,7 @@ test('Text PDF extracts text, masks names/PII, sends NO inlineData, and restores
   assert.ok(sentJson.includes('[EMAIL_1]'));
 });
 
-test('Scanned PDF (< 50 chars/page) is rejected without calling Gemini and refunds quota', async () => {
+test('Scanned PDF (< 50 chars/page) is rejected without calling Gemini and keeps its quota unit', async () => {
   resetHarness();
   const scannedPdf = buildMinimalPdfBuffer(['1']); // Only 1 char on 1 page -> < 50
   let geminiCalled = false;
@@ -562,7 +562,8 @@ test('Scanned PDF (< 50 chars/page) is rejected without calling Gemini and refun
 
   assert.equal(geminiCalled, false);
   const usage = store.get('ai_usage/u_stu');
-  assert.equal(usage?.count ?? 0, 0, 'Quota must be refunded for scanned PDF rejection');
+  // A rejected file is not refunded: otherwise the 1 GiB function could be run without limit.
+  assert.equal(usage?.count ?? 0, 1, 'A rejected file counts against the daily quota');
 });
 
 test('Japanese MS-Mincho/YuMincho CID-font PDF requires CMap, extracts text, masks names, and is not marked scanned', async () => {

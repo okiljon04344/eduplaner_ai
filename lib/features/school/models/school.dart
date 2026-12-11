@@ -25,6 +25,30 @@ List<Map> _maps(Object? v) => v is List ? v.whereType<Map>().toList() : const []
 
 List<String> _strings(Object? v) => v is List ? v.whereType<String>().toList() : const [];
 
+/// Teacher names written in a lesson cell: "田中【102】" → ["田中"],
+/// "佐藤・鈴木先生" → ["佐藤", "鈴木"]. Room notes, honorifics and spaces are
+/// dropped. Mirrors the server's `teacherNamesIn` (functions/school/overrides.js).
+///
+/// UZ: Dars katagida yozilgan o'qituvchi ismlari: "田中【102】" → ["田中"],
+/// "佐藤・鈴木先生" → ["佐藤", "鈴木"]. Xona belgilari, hurmat qo'shimchalari va bo'shliqlar
+/// olib tashlanadi. Serverdagi `teacherNamesIn` (functions/school/overrides.js) ni aks ettiradi.
+List<String> teacherNamesIn(String cell) => cell
+    .replaceAll(RegExp(r'【[^】]*】|\([^)]*\)|（[^）]*）'), '')
+    .split(RegExp(r'[・,、，／/]'))
+    .map((t) => t.replaceAll(RegExp(r'\s+'), '').replaceFirst(RegExp(r'(?:先生|さん)$'), ''))
+    .where((t) => t.isNotEmpty)
+    .toList();
+
+/// True when [cell] names the teacher [name]. The whole name must match: a
+/// substring test let 田中 edit the lessons of 小田中 and 田中花子.
+///
+/// UZ: [cell] o'qituvchi [name] ni ko'rsatsa true. Ism to'liq mos kelishi shart: qism-satr
+/// tekshiruvi 田中 ga 小田中 va 田中花子 darslarini tahrirlashga yo'l qo'yardi.
+bool cellNamesTeacher(String cell, String name) {
+  final own = teacherNamesIn(name);
+  return own.isNotEmpty && teacherNamesIn(cell).contains(own.first);
+}
+
 /// `'HH:MM'` -> [Hm]; malformed values become `(0, 0)`.
 ///
 /// UZ: `'HH:MM'` -> [Hm]; noto'g'ri shakllangan qiymatlar `(0, 0)` ga aylanadi.
@@ -200,14 +224,15 @@ class SchoolInfo {
     required String course,
     required SchoolSlot? slot,
     Iterable<String> dayTeachers = const [],
+    bool isOwner = false,
   }) {
-    if (isAdmin(uid)) return true;
+    if (isOwner || isAdmin(uid)) return true;
     final p = profileOf(email);
     if (p == null) return false;
     if (p.homeroomGrade == grade && p.homeroomCourse == course) return true;
     if (p.name.isEmpty) return false;
-    if (slot != null) return slot.teacher.contains(p.name);
-    return dayTeachers.any((t) => t.contains(p.name));
+    if (slot != null) return cellNamesTeacher(slot.teacher, p.name);
+    return dayTeachers.any((t) => cellNamesTeacher(t, p.name));
   }
 
   factory SchoolInfo.fromMap(String domain, Map m) {

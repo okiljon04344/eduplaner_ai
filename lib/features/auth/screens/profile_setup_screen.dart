@@ -177,7 +177,10 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               : courses.isNotEmpty
                   ? (courses.contains(_courseCtrl.text) ? _courseCtrl.text : null)
                   : (type.hasCourse ? _courseCtrl.text : null),
-          schoolDomain: ref.read(schoolDomainProvider),
+          // Owner accounts must never enrol as students of any school.
+          schoolDomain: (ref.read(isOwnerDevProvider).valueOrNull ?? false)
+              ? null
+              : ref.read(schoolDomainProvider),
         );
 
     final state = ref.read(authNotifierProvider);

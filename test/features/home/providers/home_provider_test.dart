@@ -63,9 +63,9 @@ void main() {
   });
 
   group('urgentAssignmentsCountProvider', () {
-    // Anything not-completed due in <= 3 days counts, overdue included (no
-    // lower bound). More cases live in test/features/assignments/urgent_upcoming_test.dart.
-    test('includes overdue and items due within 3 days; excludes later and completed', () async {
+    // Matches the Notification Center deadline rule: incomplete, hasDueDate,
+    // and -7 <= daysBetween(dueDate, today) <= 3.
+    test('includes overdue within 7 days and items due within 3 days; excludes older, later, no-dueDate, and completed', () async {
       final today = _atNoon(DateTime.now());
       final container = await _hydrated([
         buildAssignment(id: 'today', dueDate: today),
@@ -73,6 +73,8 @@ void main() {
         buildAssignment(id: 'in3', dueDate: today.add(const Duration(days: 3))),
         buildAssignment(id: 'in4', dueDate: today.add(const Duration(days: 4))),
         buildAssignment(id: 'overdue', dueDate: today.subtract(const Duration(days: 1))),
+        buildAssignment(id: 'tooOld', dueDate: today.subtract(const Duration(days: 8))),
+        buildAssignment(id: 'noDue', dueDate: today, hasDueDate: false),
         buildAssignment(
           id: 'doneToday',
           dueDate: today,

@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:toastification/toastification.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/l10n/app_strings.dart';
-import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_sheet.dart';
 import '../../../shared/widgets/pressable.dart';
-import '../../auth/providers/auth_provider.dart';
+import '../../notifications/models/notification_item.dart';
+import '../../notifications/providers/notifications_provider.dart';
 import '../models/school_notice.dart';
 import '../school_providers.dart';
 
@@ -19,6 +20,12 @@ const _shown = 3;
 /// UZ: Ilova lokalida "M/d HH:mm"; server vaqti kutilayotganda bo'sh bo'ladi.
 String noticeTime(DateTime? at) =>
     at == null ? '' : DateFormat('M/d HH:mm', AppStrings.currentLocale).format(at);
+
+/// "HH:mm" in the app locale (used inside day-grouped cards); empty while pending.
+///
+/// UZ: Ilova lokalida "HH:mm" (kun bo'yicha guruhlangan kartalar ichida ishlatiladi); kutilayotganda bo'sh.
+String noticeTimeOnly(DateTime? at) =>
+    at == null ? '' : DateFormat('HH:mm', AppStrings.currentLocale).format(at);
 
 /// Home card (§9.2-4): the latest notices for the student's class. Hidden when
 /// there are none. Opening one shows it in full and counts as 既読.
@@ -32,7 +39,8 @@ class SchoolNoticesCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notices = ref.watch(myNoticesProvider);
     if (notices.isEmpty) return const SizedBox.shrink();
-    final seen = ref.watch(seenNoticesProvider);
+    final readStates =
+        ref.watch(readStatesProvider).valueOrNull ?? const <String, ReadStateEntry>{};
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       child: Container(
@@ -63,7 +71,8 @@ class SchoolNoticesCard extends ConsumerWidget {
                 ],
               ),
             ),
-            for (final n in notices.take(_shown)) NoticeRow(notice: n, unread: !seen.contains(n.id)),
+            for (final n in notices.take(_shown))
+              NoticeRow(notice: n, unread: !isNoticeRead(n, readStates)),
             const SizedBox(height: 6),
           ],
         ),
@@ -82,25 +91,43 @@ String noticeTags(SchoolNotice n) => [
       if (n.editedAt != null) AppStrings.t('board_edited'),
     ].join(' · ');
 
-/// One notice line: urgent badge, unread dot, title, time · author.
+(Color bg, Color fg) _categoryBadgeColors(NoticeCategory c) => switch (c) {
+      NoticeCategory.change => (AppColors.warningLight, AppColors.warningText),
+      NoticeCategory.assignment => (AppColors.physFill, AppColors.physText),
+      NoticeCategory.contact => (AppColors.successLight, AppColors.accentText),
+    };
+
+/// One notice line: urgent badge, unread dot, title, category pill, time · author.
 ///
-/// UZ: Bitta bildirishnoma qatori: shoshilinch nishon, o'qilmagan nuqta, sarlavha, vaqt · muallif.
+/// UZ: Bitta bildirishnoma qatori: shoshilinch nishon, o'qilmagan nuqta, sarlavha, toifa belgisi, vaqt · muallif.
 class NoticeRow extends ConsumerWidget {
   final SchoolNotice notice;
   final bool unread;
-  const NoticeRow({super.key, required this.notice, required this.unread});
+  final bool showDateInTime;
+  const NoticeRow({
+    super.key,
+    required this.notice,
+    required this.unread,
+    this.showDateInTime = true,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final meta = [
-      noticeTime(notice.createdAt),
+    final (catBg, catFg) = _categoryBadgeColors(notice.category);
+    final timeStr = showDateInTime
+        ? noticeTime(notice.createdAt)
+        : noticeTimeOnly(notice.createdAt);
+    final extraMeta = [
+      if (notice.subject.isNotEmpty) notice.subject,
+      if (notice.editedAt != null) AppStrings.t('board_edited'),
+      timeStr,
       if (notice.authorName.isNotEmpty) AppStrings.t('notice_from', {'name': notice.authorName}),
     ].where((s) => s.isNotEmpty).join(' · ');
     return Pressable(
       child: InkWell(
         onTap: () => _open(context, ref),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -133,9 +160,34 @@ class NoticeRow extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text([noticeTags(notice), meta].where((s) => s.isNotEmpty).join(' · '),
-                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: catBg,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            notice.category.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: catFg,
+                            ),
+                          ),
+                        ),
+                        if (extraMeta.isNotEmpty)
+                          Text(
+                            extraMeta,
+                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -147,28 +199,24 @@ class NoticeRow extends ConsumerWidget {
     );
   }
 
-  Future<void> _open(BuildContext context, WidgetRef ref) {
-    _markRead(ref);
-    return showAppSheet<void>(
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    if (unread) {
+      final ok = await markNoticeReadInFirestore(ref, notice);
+      if (!ok && context.mounted) {
+        toastification.show(
+          context: context,
+          type: ToastificationType.error,
+          style: ToastificationStyle.flat,
+          title: Text(AppStrings.t('notif_center_mark_read_error')),
+          autoCloseDuration: const Duration(seconds: 3),
+        );
+      }
+    }
+    if (!context.mounted) return;
+    await showAppSheet<void>(
       context,
       (_) => SafeArea(child: NoticeDetail(notice: notice)),
     );
-  }
-
-  /// Local unread dot always; the teacher's 既読 count only for students.
-  ///
-  /// UZ: Doimo mahalliy o'qilmagan nuqta; o'qituvchining 既読 hisobi faqat talabalar uchun.
-  void _markRead(WidgetRef ref) {
-    ref.read(seenNoticesProvider.notifier).markSeen(notice.id);
-    try {
-      final domain = ref.read(schoolDomainProvider);
-      final user = ref.read(currentUserProvider);
-      if (domain == null || user == null) return;
-      if (ref.read(schoolRoleProvider).teacher) return;
-      ref.read(schoolRepositoryProvider).markNoticeRead(domain: domain, id: notice.id, uid: user.uid);
-    } catch (e) {
-      debugPrint('markNoticeRead skipped: $e');
-    }
   }
 }
 

@@ -100,6 +100,31 @@ export function teacherProfileOf(input, school) {
  * ko'rsatilgan o'qituvchi. Bo'sh slot (補講) ushbu kunda o'sha sinfga dars beradigan har
  * kim uchun ochiq. Ismlar schools.teacherProfiles dan olinadi.
  */
+/**
+ * Teacher names written in a lesson cell: "田中【102】" → ["田中"],
+ * "佐藤・鈴木先生" → ["佐藤", "鈴木"]. Room notes, honorifics and spaces are
+ * dropped. Mirrored by `teacherNamesIn` in the app (models/school.dart).
+ * UZ: Dars katagida yozilgan o'qituvchi ismlari: "田中【102】" → ["田中"],
+ * "佐藤・鈴木先生" → ["佐藤", "鈴木"]. Xona belgilari, hurmat qo'shimchalari va bo'shliqlar
+ * olib tashlanadi. Ilovadagi `teacherNamesIn` (models/school.dart) buni aks ettiradi.
+ */
+export const teacherNamesIn = (cell) => String(cell ?? '')
+  .replace(/【[^】]*】|\([^)]*\)|（[^）]*）/g, '')
+  .split(/[・,、，／/]/)
+  .map((t) => t.replace(/\s+/g, '').replace(/(?:先生|さん)$/, ''))
+  .filter(Boolean);
+
+/**
+ * True when [cell] names the teacher [name]. The whole name must match: a
+ * substring test let 田中 edit the lessons of 小田中 and 田中花子.
+ * UZ: [cell] o'qituvchi [name] ni ko'rsatsa true. Ism to'liq mos kelishi shart: qism-satr
+ * tekshiruvi 田中 ga 小田中 va 田中花子 darslarini tahrirlashga yo'l qo'yardi.
+ */
+export const cellNamesTeacher = (cell, name) => {
+  const [own] = teacherNamesIn(name);
+  return !!own && teacherNamesIn(cell).includes(own);
+};
+
 export function canEditSlot(school, uid, email, ov, base, daySlots = []) {
   if ((school?.admins ?? []).includes(uid)) return true;
   const p = school?.teacherProfiles?.[String(email ?? '').toLowerCase()];
@@ -107,8 +132,8 @@ export function canEditSlot(school, uid, email, ov, base, daySlots = []) {
   if (p.homeroom && Number(p.homeroom.grade) === ov.grade && p.homeroom.course === ov.course) return true;
   const name = String(p.name ?? '').trim();
   if (!name) return false;
-  if (base) return String(base.teacher ?? '').includes(name);
-  return daySlots.some((s) => String(s.teacher ?? '').includes(name));
+  if (base) return cellNamesTeacher(base.teacher, name);
+  return daySlots.some((s) => cellNamesTeacher(s.teacher, name));
 }
 
 /** True when the school file's [slot] already shows what the teacher entered. */

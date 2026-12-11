@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/providers/clock_provider.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/utils/date_helper.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../notifications/models/notification_item.dart';
 import '../models/assignment_model.dart';
 
 /// Mirrors the server-side cap in `functions/index.js`'s
@@ -81,6 +83,9 @@ final filteredAssignmentsProvider = Provider<List<AssignmentModel>>((ref) {
 /// Asosiy va topshiriqlar ekranlaridagi haftalik progress halqasi tomonidan foydalaniladi.
 final weeklyProgressProvider = Provider<({int completed, int total})>((ref) {
   final all = ref.watch(assignmentsStreamProvider).valueOrNull ?? [];
+  // Rebuilds at midnight: "this week" and "due in 3 days" depend on today.
+  // UZ: Yarim tunda qayta quriladi: "shu hafta" va "3 kun ichida" bugungi kunga bog'liq.
+  ref.watch(todayProvider);
   final now = DateTime.now();
   // Calendar arithmetic (not Duration): Monday 00:00 .. next Monday 00:00,
   // correct across DST changes.
@@ -108,6 +113,9 @@ final weeklyProgressProvider = Provider<({int completed, int total})>((ref) {
 /// shuning uchun juda eski qolib ketgan topshiriqlar haqiqiy yaqinlashib kelayotgan ishlarni siqib chiqarmaydi.
 final upcomingAssignmentsProvider = Provider<List<AssignmentModel>>((ref) {
   final all = ref.watch(assignmentsStreamProvider).valueOrNull ?? [];
+  // Rebuilds at midnight: "this week" and "due in 3 days" depend on today.
+  // UZ: Yarim tunda qayta quriladi: "shu hafta" va "3 kun ichida" bugungi kunga bog'liq.
+  ref.watch(todayProvider);
   final now = DateTime.now();
   final upcoming = all
       .where((a) =>
@@ -118,21 +126,15 @@ final upcomingAssignmentsProvider = Provider<List<AssignmentModel>>((ref) {
   return upcoming.take(3).toList();
 });
 
-/// How many incomplete assignments are overdue or due within the next 3 days.
+/// How many incomplete assignments with an explicit due date are recently
+/// overdue (`-7..-1` days) or due within the next 3 days (`0..3` days).
 ///
-/// Used to show an urgent badge count in the nav bar.
-///
-/// UZ: Muddati o'tgan yoki keyingi 3 kun ichida bajarilishi kerak bo'lgan tugallanmagan topshiriqlar soni.
-///
-/// Navigatsiya panelida shoshilinch nishon (badge) sonini ko'rsatish uchun foydalaniladi.
+/// Matches the Notification Center's deadline rule (`isDeadlineNotification`)
+/// and uses [todayProvider] so the home stat card and bell badge always agree.
 final urgentAssignmentsCountProvider = Provider<int>((ref) {
   final all = ref.watch(assignmentsStreamProvider).valueOrNull ?? [];
-  final now = DateTime.now();
-  return all
-      .where((a) =>
-          a.status != AssignmentStatus.completed &&
-          DateHelper.daysBetween(a.dueDate, now) <= 3)
-      .length;
+  final today = ref.watch(todayProvider).valueOrNull ?? DateTime.now();
+  return all.where((a) => isDeadlineNotification(a, today)).length;
 });
 
 /// Handles all assignment write operations and AI-check integration.

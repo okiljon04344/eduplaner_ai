@@ -107,6 +107,9 @@ class ChatNotifier extends Notifier<List<MessageModel>> {
     // UZ: Bir marta olinadi: quyidagi ikkala saqlash ham, javob yo'lda bo'lganida boshqa hisob
     // tizimga kirgan taqdirda ham, xabarni yuborgan hisobga tegishli bo'lishi kerak.
     final uid = _uid;
+    // Taken before this turn is appended: the new message goes as `message`.
+    // UZ: Bu navbat qo'shilishidan oldin olinadi: yangi xabar `message` sifatida ketadi.
+    final history = ChatRepository.historyFor(state, botId);
     final userMsg = MessageModel(
       id: const Uuid().v4(),
       content: trimmed,
@@ -140,6 +143,7 @@ class ChatNotifier extends Notifier<List<MessageModel>> {
         userMessage: trimmed,
         classes: classes,
         assignments: assignments,
+        history: history,
       );
       final assistantMsg = loadingMsg.copyWith(content: response, isLoading: false);
       state = state.map((m) => m.id == loadingMsg.id ? assistantMsg : m).toList();

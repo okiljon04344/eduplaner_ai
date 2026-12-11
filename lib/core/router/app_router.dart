@@ -14,6 +14,7 @@ import '../../features/auth/screens/reset_password_screen.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/landing/screens/landing_screen.dart';
 import '../../features/auth/screens/profile_setup_screen.dart';
+import '../../features/notifications/screens/notifications_screen.dart';
 import '../../features/onboarding/providers/onboarding_provider.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
 import '../../features/quiz/screens/quiz_screen.dart';
@@ -148,9 +149,11 @@ void syncReturningUserOnboarding(Ref ref) {
 ///   - Yangi foydalanuvchi (`profileComplete` false) va onboarding bajarilmagan → `/onboarding` ga qayta yo'naltirish.
 ///   - Yangi foydalanuvchi, onboardingdan o'tgan, lekin majburiy maktab profili bosqichi yetishmayapti → `/profile-setup` ga qayta yo'naltirish.
 final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefreshNotifier(ref);
+  ref.onDispose(refresh.dispose);
   return GoRouter(
     initialLocation: '/home',
-    refreshListenable: _RouterRefreshNotifier(ref),
+    refreshListenable: refresh,
     redirect: (context, state) {
       // read (not watch): the notifier below re-runs redirect, and watching
       // would recreate the GoRouter on every auth change.
@@ -173,6 +176,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding', pageBuilder: (_, s) => _fade(s, const OnboardingScreen())),
       GoRoute(path: '/profile-setup', pageBuilder: (_, s) => _fade(s, const ProfileSetupScreen())),
       GoRoute(path: '/quiz', pageBuilder: (_, s) => _slideUp(s, const QuizScreen())),
+      GoRoute(path: '/notifications', pageBuilder: (_, s) => _slideRight(s, const NotificationsScreen())),
       GoRoute(
           path: '/board',
           pageBuilder: (_, s) => _slideRight(s, BoardScreen(subject: s.uri.queryParameters['subject']))),
@@ -186,7 +190,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) => AppShell(child: child),
         routes: [
           GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
-          GoRoute(path: '/timetable', builder: (_, __) => const TimetableScreen()),
+          GoRoute(
+              path: '/timetable',
+              builder: (_, s) => TimetableScreen(initialDate: s.uri.queryParameters['date'])),
           GoRoute(path: '/assignments', builder: (_, __) => const AssignmentsScreen()),
           GoRoute(path: '/ai', builder: (_, __) => const AiChatScreen()),
           GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),

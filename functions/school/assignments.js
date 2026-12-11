@@ -1,5 +1,6 @@
 import { HttpsError } from 'firebase-functions/https';
 import { formatPushDate, pt } from './push_i18n.js';
+import { filterOutOwnerUsers } from './owner.js';
 
 // 課題配布 (§9.2-3): a teacher hands one assignment to a class or a whole
 // grade. The server copies it into every student's own `assignments` (so it
@@ -70,14 +71,16 @@ export const studentAssignmentId = (sourceId, uid) => `${sourceId}_${uid}`;
  * UZ: Topshiriqni saqlaydi, uni sinfdagi har bir talabaga nusxalaydi va push xabarnoma yuboradi.
  * `notifyClass(grade, course, message, route)` inyeksiya qilinadi. {id, students, pushed} qaytaradi.
  */
-export async function publishAssignment(domain, a, author, { db, now, notifyClass }) {
+export async function publishAssignment(domain, a, author, { db, now, notifyClass, auth }) {
   let query = db.collection('users')
     .where('schoolDomain', '==', domain)
     .where('grade', '==', String(a.grade));
   if (a.course != null) query = query.where('course', '==', a.course);
   // The author may have a student profile of the same class: not a recipient.
+  // Owner accounts are also excluded so they never receive student copies.
   // UZ: Muallif xuddi shu sinfning talaba profiliga ega bo'lishi mumkin: u qabul qiluvchi emas.
-  const students = (await query.get()).docs.filter((d) => d.id !== author.uid);
+  const candidates = (await query.get()).docs.filter((d) => d.id !== author.uid);
+  const students = await filterOutOwnerUsers(candidates, { auth });
 
   const ref = db.collection('school_assignments').doc();
   const at = now();

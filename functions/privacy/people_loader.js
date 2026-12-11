@@ -2,6 +2,7 @@ import { resolveSchoolDomain, tokyoToday } from '../school/sync.js';
 import { normalizeSchoolPolicy } from '../school/policy.js';
 import { dayDocId } from '../school/timetable_xlsx.js';
 import { deriveNameParts } from './anonymizer_service.js';
+import { loadSchool } from '../school/staff.js';
 
 const SPLIT_TEACHER_RE = /[・,、，／/]/;
 const HONORIFIC_SUFFIX_RE = /(?:先生|さん|くん|君|ちゃん|様)$/;
@@ -130,9 +131,8 @@ export async function loadPeopleForCaller(
   //    from `schools/{domain}.teacherProfiles` and the caller's current week
   //    `school_days` + `school_overrides` for that same domain ONLY.
   if (domain) {
-    const schoolSnap = await db.collection('schools').doc(domain).get();
-    if (schoolSnap.exists) {
-      const schoolData = schoolSnap.data() ?? {};
+    const schoolData = await loadSchool(db, domain);
+    if (schoolData) {
       if (policyCache && !policyCache.has(domain)) {
         policyCache.set(
           domain,

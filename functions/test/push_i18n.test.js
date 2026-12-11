@@ -197,6 +197,24 @@ test('sendAll sends one multicast per language with data.route', async () => {
   assert.equal(enCall.android?.notification?.channelId, 'eduplanner_reminders');
 });
 
+test('sendAll clears tokens FCM reports as unregistered, and only those', async () => {
+  const cleared = [];
+  const ref = (id) => ({ update: async (d) => { cleared.push([id, d]); } });
+  const recipients = [
+    { token: 'live', lang: 'ja', ref: ref('u1') },
+    { token: 'gone', lang: 'ja', ref: ref('u2') },
+    { token: 'flaky', lang: 'ja', ref: ref('u3') },
+    { token: 'gone-no-ref', lang: 'ja' },
+  ];
+  const sendMulticast = async ({ tokens }) => ({
+    responses: tokens.map((t) => t.startsWith('gone')
+      ? { success: false, error: { code: 'messaging/registration-token-not-registered' } }
+      : t === 'flaky' ? { success: false, error: { code: 'messaging/internal-error' } } : { success: true }),
+  });
+  await sendAll(sendMulticast, recipients, { title: 't', body: 'b' });
+  assert.deepEqual(cleared, [['u2', { fcmToken: null }]]);
+});
+
 test('sendAll supports static message object and defaults route to /timetable', async () => {
   const multicasts = [];
   const sendMulticast = async (payload) => {

@@ -1,3 +1,4 @@
+import '../../../core/constants/legal_urls.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,11 +133,11 @@ class _EmailSignupScreenState extends ConsumerState<EmailSignupScreen> {
           Wrap(
             children: [
               TextButton(
-                onPressed: () => launchUrl(Uri.parse('https://okiljon04344.github.io/eduplaner_ai/privacy-policy.html')),
+                onPressed: () => launchUrl(Uri.parse(kPrivacyPolicyUrl)),
                 child: Text(AppStrings.t('set_privacy')),
               ),
               TextButton(
-                onPressed: () => launchUrl(Uri.parse('https://okiljon04344.github.io/eduplaner_ai/terms-of-service.html')),
+                onPressed: () => launchUrl(Uri.parse(kTermsOfServiceUrl)),
                 child: Text(AppStrings.t('set_terms')),
               ),
             ],

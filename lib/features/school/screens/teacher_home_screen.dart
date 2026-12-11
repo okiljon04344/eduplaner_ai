@@ -75,7 +75,7 @@ class TeacherHomeScreen extends ConsumerWidget {
     final weekDateRange = '${monday.month}/${monday.day}–${friday.month}/${friday.day}';
 
     Widget body;
-    if (!role.teacher && info != null) {
+    if (info == null || !role.teacher) {
       body = Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -643,7 +643,7 @@ class _PhoneStatCard extends StatelessWidget {
 // 今日の私の授業 Card
 // ----------------------------------------------------------------------------
 
-class _MyLessonsCard extends StatelessWidget {
+class _MyLessonsCard extends ConsumerWidget {
   final SchoolInfo? info;
   final DateTime today;
   final DateTime nextDay;
@@ -668,10 +668,11 @@ class _MyLessonsCard extends StatelessWidget {
     required this.isDesktop,
   });
 
-  void _openOverride(BuildContext context, SchoolOverrideKind kind) {
+  void _openOverride(BuildContext context, WidgetRef ref, SchoolOverrideKind kind) {
     final cur = currentLesson;
     if (cur == null || info == null) return;
     final me = FirebaseAuth.instance.currentUser;
+    final isOwner = ref.read(isOwnerDevProvider).valueOrNull ?? false;
 
     final allowed = info!.canEdit(
       uid: me?.uid,
@@ -679,6 +680,7 @@ class _MyLessonsCard extends StatelessWidget {
       grade: cur.grade,
       course: cur.course,
       slot: cur.slot,
+      isOwner: isOwner,
     );
 
     if (!allowed) {
@@ -704,7 +706,7 @@ class _MyLessonsCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cur = currentLesson;
     final curSize = cur != null ? classSizes['${cur.grade}_${cur.course}'] : null;
 
@@ -820,7 +822,7 @@ class _MyLessonsCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => _openOverride(context, SchoolOverrideKind.cancelled),
+                          onPressed: () => _openOverride(context, ref, SchoolOverrideKind.cancelled),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.danger,
                             side: BorderSide(color: AppColors.cardStroke),
@@ -837,7 +839,7 @@ class _MyLessonsCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => _openOverride(context, SchoolOverrideKind.room),
+                          onPressed: () => _openOverride(context, ref, SchoolOverrideKind.room),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.textPrimary,
                             side: BorderSide(color: AppColors.cardStroke),

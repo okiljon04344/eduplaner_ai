@@ -141,9 +141,85 @@ class SchoolRepository {
       (s) => (((s.data() as Map?)?['testers'] as List?) ?? const []).whereType<String>().toList(),
       const []);
 
-  Stream<SchoolInfo?> watchSchool(String domain) => _watchDoc<SchoolInfo?>(
-      _db.collection('schools').doc(domain), SchoolInfo.fromFirestore, null,
-      trackFailure: true);
+  /// The school with its staff-only half merged in. `schools/{domain}` is
+  /// readable by every student, so teacher emails and profiles and admin uids
+  /// live in `school_staff/{domain}`, which the rules open only to teachers
+  /// and admins: a student's read of it fails and they get the school alone.
+  ///
+  /// UZ: Maktab va unga qo'shilgan faqat xodimlar uchun yarmi. `schools/{domain}` ni har bir
+  /// talaba o'qiy oladi, shuning uchun o'qituvchi emaillari va profillari hamda admin uid'lari
+  /// `school_staff/{domain}` da turadi; qoidalar uni faqat o'qituvchi va adminlarga ochadi:
+  /// talabaning o'qishi rad etiladi va u faqat maktabning o'zini oladi.
+  Stream<SchoolInfo?> watchSchool(String domain) => mergeSchoolWithStaff(
+      domain,
+      _watchDoc<Map?>(_db.collection('schools').doc(domain), (s) => s.data() as Map?, null,
+          trackFailure: true),
+      _watchDoc<Map>(_db.collection('school_staff').doc(domain),
+          (s) => (s.data() as Map?) ?? const {}, const {}));
+
+  /// Emits once both sources have reported, then on every change of either:
+  /// a teacher must not be shown the student UI while the staff doc loads.
+  /// A school the server has not migrated yet still carries its staff fields
+  /// in [school]; the spread keeps them until [staff] has its own.
+  ///
+  /// UZ: Ikkala manba ham javob berganidan keyin, so'ng har birining har o'zgarishida
+  /// chiqaradi: xodimlar hujjati yuklanayotganda o'qituvchiga talaba UI ko'rsatilmasligi kerak.
+  /// Server hali ko'chirmagan maktab xodim maydonlarini [school] ichida olib yuradi; spread
+  /// ularni [staff] o'zinikiga ega bo'lguncha saqlaydi.
+  @visibleForTesting
+  static Stream<SchoolInfo?> mergeSchoolWithStaff(
+      String domain, Stream<Map?> school, Stream<Map> staff) {
+    Map? schoolData;
+    Map? staffData;
+    var gotSchool = false;
+    final subs = <StreamSubscription>[];
+    late final StreamController<SchoolInfo?> out;
+    void emit() {
+      if (!gotSchool || staffData == null) return;
+      out.add(schoolData == null
+          ? null
+          : SchoolInfo.fromMap(domain, {...schoolData!, ...staffData!}));
+    }
+
+    out = StreamController<SchoolInfo?>(
+      onListen: () {
+        subs.add(school.listen((m) {
+          schoolData = m;
+          gotSchool = true;
+          emit();
+        }));
+        subs.add(staff.listen((m) {
+          staffData = m;
+          emit();
+        }));
+      },
+      onCancel: () async {
+        await Future.wait(subs.map((s) => s.cancel()));
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
+
+  /// Streams all schools for the owner/developer school switcher.
+  /// Firestore rules allow `list` on `schools` only for verified owner accounts;
+  /// permission errors yield an empty list safely.
+  Stream<List<SchoolInfo>> watchAllSchools() async* {
+    try {
+      await for (final s in _db.collection('schools').snapshots()) {
+        final list = s.docs.map(SchoolInfo.fromFirestore).toList()
+          ..sort((a, b) {
+            final nameA = a.name.isNotEmpty ? a.name : a.domain;
+            final nameB = b.name.isNotEmpty ? b.name : b.domain;
+            return nameA.compareTo(nameB);
+          });
+        yield list;
+      }
+    } catch (e) {
+      debugPrint('watchAllSchools unreadable: $e');
+      yield const [];
+    }
+  }
 
   Stream<List<SchoolChange>> watchChanges(
           {required String domain, required int grade, required String course}) =>

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { HttpsError } from 'firebase-functions/https';
 import { logger } from 'firebase-functions';
-import { dayDocId, parseTimetableRows, TimetableParseError } from './timetable_xlsx.js';
+import { dayDocId, parseTimetableRows, TimetableParseError, MAX_SHEET_COLS } from './timetable_xlsx.js';
 import { slotsHash } from './diff.js';
 import { isTeacher } from './overrides.js';
 import { getJapaneseHolidayInfo } from './jp_holidays.js';
@@ -22,6 +22,7 @@ import { callAiSafely } from '../privacy/safe_ai.js';
 import { mapAiError } from '../ai/ai_errors.js';
 import { gridToText, reconstructGrid, visionWordsToTokens } from './timetable_grid.js';
 import { ERROR_REASONS } from '../shared/error_reasons.js';
+import { inflatedZipSize } from '../shared/zip_guard.js';
 
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_SHEETS = 10;
@@ -140,6 +141,13 @@ export function validateXlsxZip(buf) {
     const extraLen = buf.readUInt16LE(pos + 30);
     const commentLen = buf.readUInt16LE(pos + 32);
     pos += 46 + nameLen + extraLen + commentLen;
+  }
+  // The header sizes above are attacker-written: measure the real thing.
+  // UZ: Yuqoridagi sarlavha hajmlarini hujumchi yozadi: haqiqiy hajmni o'lchaymiz.
+  try {
+    inflatedZipSize(buf, cdOffset, totalEntries, MAX_IMPORT_XLSX_UNCOMPRESSED_BYTES);
+  } catch (err) {
+    bad(err instanceof RangeError ? 'XLSX file uncompressed size exceeds limit.' : 'Invalid XLSX file.');
   }
 }
 
@@ -888,6 +896,11 @@ export async function parseTimetableImportFile({
     if (firstSheet.rowCount > MAX_IMPORT_ROWS) {
       bad(`XLSX worksheet exceeds maximum row limit (${MAX_IMPORT_ROWS}).`);
     }
+    // Every sheet is read cell by cell below, so columns are capped like rows.
+    // UZ: Quyida har bir varaq katakma-katak o'qiladi, shuning uchun ustunlar ham qatorlar kabi cheklanadi.
+    if (wb.worksheets.some((ws) => ws.columnCount > MAX_SHEET_COLS)) {
+      bad(`XLSX worksheet exceeds maximum column limit (${MAX_SHEET_COLS}).`);
+    }
 
     // 1) Try EduPlanner's existing school-wide matrix format on the first sheet.
     const gridRows = [];
@@ -1287,6 +1300,17 @@ export async function previewTimetableImport(
   ) {
     bad('No matching lessons found in the uploaded file.');
   }
+  // One import covers at most a year of school days, also when the file lists
+  // explicit dates without a dateRange. That keeps confirm and revert inside a
+  // single transaction and the draft / history documents far below 1 MiB.
+  // UZ: Bitta import ko'pi bilan bir yillik o'quv kunlarini qamraydi, fayl dateRange'siz
+  // aniq sanalar bersa ham. Shunda confirm va revert bitta tranzaksiyada qoladi, draft /
+  // history hujjatlari esa 1 MiB dan ancha kichik bo'ladi.
+  if (activeDates.length > MAX_IMPORT_RANGE_DAYS) {
+    bad(`An import can cover at most ${MAX_IMPORT_RANGE_DAYS} school days; split the file by year.`, {
+      reason: ERROR_REASONS.rangeTooLarge,
+    });
+  }
 
   const dayRefs = activeDates.map((date) =>
     db.collection('school_days').doc(dayDocId(domain, { grade, course, date })),
@@ -1532,60 +1556,13 @@ export async function confirmTimetableImport(
     previousDays,
   });
 
-  if (activeDays.length <= BATCH_CHUNK_SIZE) {
-    await db.runTransaction(async (tx) => {
-      const freshDraftSnap = await tx.get(draftRef);
-      if (!freshDraftSnap.exists || freshDraftSnap.data()?.confirmed === true) {
-        throw new HttpsError('failed-precondition', 'Import draft was already confirmed.');
-      }
-
-      const daySnaps = await Promise.all(dayRefs.map((ref) => tx.get(ref)));
-      const previousDays = [];
-      for (let i = 0; i < activeDays.length; i++) {
-        const d = activeDays[i];
-        const snap = daySnaps[i];
-        const oldData = snap.exists ? (snap.data() ?? {}) : null;
-        const oldSlots = Array.isArray(oldData?.slots) ? oldData.slots : [];
-        const currentHash = oldData ? (oldData.hash ?? slotsHash(oldSlots)) : null;
-
-        if (currentHash !== d.baseHash) {
-          throw new HttpsError(
-            'aborted',
-            'Timetable changed since preview was generated.',
-            { reason: ERROR_REASONS.timetableChanged, dayId: d.dayId, date: d.date },
-          );
-        }
-
-        previousDays.push({
-          dayId: d.dayId,
-          date: d.date,
-          existed: snap.exists,
-          slots: oldSlots,
-          hash: currentHash,
-          afterHash: d.hash,
-        });
-      }
-
-      tx.set(historyRef, buildHistoryPayload(previousDays));
-      for (let i = 0; i < activeDays.length; i++) {
-        const d = activeDays[i];
-        tx.set(dayRefs[i], {
-          domain,
-          grade: draft.grade,
-          course: draft.course,
-          date: d.date,
-          slots: d.slots,
-          hash: d.hash,
-          updatedAt: currentNow,
-        });
-      }
-      tx.set(draftRef, { confirmed: true, confirmedAt: currentNow, importId }, { merge: true });
-    });
-  } else {
-    const daySnaps = [];
-    for (let i = 0; i < dayRefs.length; i += BATCH_CHUNK_SIZE) {
-      daySnaps.push(...(await db.getAll(...dayRefs.slice(i, i + BATCH_CHUNK_SIZE))));
+  await db.runTransaction(async (tx) => {
+    const freshDraftSnap = await tx.get(draftRef);
+    if (!freshDraftSnap.exists || freshDraftSnap.data()?.confirmed === true) {
+      throw new HttpsError('failed-precondition', 'Import draft was already confirmed.');
     }
+
+    const daySnaps = await Promise.all(dayRefs.map((ref) => tx.get(ref)));
     const previousDays = [];
     for (let i = 0; i < activeDays.length; i++) {
       const d = activeDays[i];
@@ -1593,6 +1570,7 @@ export async function confirmTimetableImport(
       const oldData = snap.exists ? (snap.data() ?? {}) : null;
       const oldSlots = Array.isArray(oldData?.slots) ? oldData.slots : [];
       const currentHash = oldData ? (oldData.hash ?? slotsHash(oldSlots)) : null;
+
       if (currentHash !== d.baseHash) {
         throw new HttpsError(
           'aborted',
@@ -1600,6 +1578,7 @@ export async function confirmTimetableImport(
           { reason: ERROR_REASONS.timetableChanged, dayId: d.dayId, date: d.date },
         );
       }
+
       previousDays.push({
         dayId: d.dayId,
         date: d.date,
@@ -1610,25 +1589,21 @@ export async function confirmTimetableImport(
       });
     }
 
-    await historyRef.set(buildHistoryPayload(previousDays));
-    for (let i = 0; i < activeDays.length; i += BATCH_CHUNK_SIZE) {
-      const batch = db.batch();
-      const slice = activeDays.slice(i, i + BATCH_CHUNK_SIZE);
-      slice.forEach((d, offset) => {
-        batch.set(dayRefs[i + offset], {
-          domain,
-          grade: draft.grade,
-          course: draft.course,
-          date: d.date,
-          slots: d.slots,
-          hash: d.hash,
-          updatedAt: currentNow,
-        });
+    tx.set(historyRef, buildHistoryPayload(previousDays));
+    for (let i = 0; i < activeDays.length; i++) {
+      const d = activeDays[i];
+      tx.set(dayRefs[i], {
+        domain,
+        grade: draft.grade,
+        course: draft.course,
+        date: d.date,
+        slots: d.slots,
+        hash: d.hash,
+        updatedAt: currentNow,
       });
-      await batch.commit();
     }
-    await draftRef.set({ confirmed: true, confirmedAt: currentNow, importId }, { merge: true });
-  }
+    tx.set(draftRef, { confirmed: true, confirmedAt: currentNow, importId }, { merge: true });
+  });
 
   if (Array.isArray(draft.periodsToPersist) && draft.periodsToPersist.length > 0 && !(school?.periods?.length > 0)) {
     await db.collection('schools').doc(domain).set(
@@ -1730,66 +1705,22 @@ export async function revertTimetableImport(
   const prevDays = Array.isArray(history.previousDays) ? history.previousDays : [];
   const dayRefs = prevDays.map((d) => db.collection('school_days').doc(d.dayId));
 
-  if (prevDays.length <= BATCH_CHUNK_SIZE) {
-    await db.runTransaction(async (tx) => {
-      const freshHistorySnap = await tx.get(historyRef);
-      if (!freshHistorySnap.exists || freshHistorySnap.data()?.reverted === true) {
-        throw new HttpsError('failed-precondition', 'This import has already been reverted.', {
-          reason: ERROR_REASONS.alreadyReverted,
-        });
-      }
-
-      const daySnaps = await Promise.all(dayRefs.map((ref) => tx.get(ref)));
-      for (let i = 0; i < prevDays.length; i++) {
-        const prev = prevDays[i];
-        const snap = daySnaps[i];
-        const curData = snap.exists ? (snap.data() ?? {}) : null;
-        const curSlots = Array.isArray(curData?.slots) ? curData.slots : [];
-        const currentHash = curData ? (curData.hash ?? slotsHash(curSlots)) : null;
-
-        if (currentHash !== prev.afterHash) {
-          throw new HttpsError(
-            'aborted',
-            'Timetable was modified after this import and cannot be automatically reverted.',
-            { reason: ERROR_REASONS.timetableChanged, dayId: prev.dayId, date: prev.date },
-          );
-        }
-      }
-
-      for (let i = 0; i < prevDays.length; i++) {
-        const prev = prevDays[i];
-        if (!prev.existed) {
-          tx.delete(dayRefs[i]);
-        } else {
-          tx.set(dayRefs[i], {
-            domain,
-            grade: history.grade,
-            course: history.course,
-            date: prev.date,
-            slots: prev.slots ?? [],
-            hash: prev.hash,
-            updatedAt: currentNow,
-          });
-        }
-      }
-
-      tx.set(
-        historyRef,
-        { reverted: true, revertedBy: uid, revertedAt: currentNow },
-        { merge: true },
-      );
-    });
-  } else {
-    const daySnaps = [];
-    for (let i = 0; i < dayRefs.length; i += BATCH_CHUNK_SIZE) {
-      daySnaps.push(...(await db.getAll(...dayRefs.slice(i, i + BATCH_CHUNK_SIZE))));
+  await db.runTransaction(async (tx) => {
+    const freshHistorySnap = await tx.get(historyRef);
+    if (!freshHistorySnap.exists || freshHistorySnap.data()?.reverted === true) {
+      throw new HttpsError('failed-precondition', 'This import has already been reverted.', {
+        reason: ERROR_REASONS.alreadyReverted,
+      });
     }
+
+    const daySnaps = await Promise.all(dayRefs.map((ref) => tx.get(ref)));
     for (let i = 0; i < prevDays.length; i++) {
       const prev = prevDays[i];
       const snap = daySnaps[i];
       const curData = snap.exists ? (snap.data() ?? {}) : null;
       const curSlots = Array.isArray(curData?.slots) ? curData.slots : [];
       const currentHash = curData ? (curData.hash ?? slotsHash(curSlots)) : null;
+
       if (currentHash !== prev.afterHash) {
         throw new HttpsError(
           'aborted',
@@ -1798,32 +1729,30 @@ export async function revertTimetableImport(
         );
       }
     }
-    for (let i = 0; i < prevDays.length; i += BATCH_CHUNK_SIZE) {
-      const batch = db.batch();
-      const slice = prevDays.slice(i, i + BATCH_CHUNK_SIZE);
-      slice.forEach((prev, offset) => {
-        const ref = dayRefs[i + offset];
-        if (!prev.existed) {
-          batch.delete(ref);
-        } else {
-          batch.set(ref, {
-            domain,
-            grade: history.grade,
-            course: history.course,
-            date: prev.date,
-            slots: prev.slots ?? [],
-            hash: prev.hash,
-            updatedAt: currentNow,
-          });
-        }
-      });
-      await batch.commit();
+
+    for (let i = 0; i < prevDays.length; i++) {
+      const prev = prevDays[i];
+      if (!prev.existed) {
+        tx.delete(dayRefs[i]);
+      } else {
+        tx.set(dayRefs[i], {
+          domain,
+          grade: history.grade,
+          course: history.course,
+          date: prev.date,
+          slots: prev.slots ?? [],
+          hash: prev.hash,
+          updatedAt: currentNow,
+        });
+      }
     }
-    await historyRef.set(
+
+    tx.set(
+      historyRef,
       { reverted: true, revertedBy: uid, revertedAt: currentNow },
       { merge: true },
     );
-  }
+  });
 
   logger.info('Timetable import reverted', {
     domain,

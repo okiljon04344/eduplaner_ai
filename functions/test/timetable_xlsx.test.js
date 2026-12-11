@@ -143,3 +143,10 @@ test('xlsxToRows handles date, rich text, formula and hyperlink cells', async ()
   const got = await xlsxToRows(Buffer.from(await wb.xlsx.writeBuffer()));
   assert.deepEqual(got[0].slice(0, 5), ['10月26日', '田中【104】', '1月5日', '鈴木', '2']);
 });
+
+test('xlsxToRows refuses a sheet wider than MAX_SHEET_COLS', async () => {
+  const { MAX_SHEET_COLS, TimetableParseError } = await import('../school/timetable_xlsx.js');
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet('s').getCell(1, MAX_SHEET_COLS + 1).value = 'x';
+  await assert.rejects(xlsxToRows(Buffer.from(await wb.xlsx.writeBuffer())), (e) => e instanceof TimetableParseError);
+});

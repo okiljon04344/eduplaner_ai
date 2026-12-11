@@ -26,6 +26,7 @@ mixin _$AssignmentModel {
   String get subject => throw _privateConstructorUsedError;
   String? get description => throw _privateConstructorUsedError;
   DateTime get dueDate => throw _privateConstructorUsedError;
+  bool get hasDueDate => throw _privateConstructorUsedError;
   AssignmentStatus get status => throw _privateConstructorUsedError;
   int get difficulty => throw _privateConstructorUsedError;
   double get progress => throw _privateConstructorUsedError;
@@ -60,6 +61,7 @@ abstract class $AssignmentModelCopyWith<$Res> {
       String subject,
       String? description,
       DateTime dueDate,
+      bool hasDueDate,
       AssignmentStatus status,
       int difficulty,
       double progress,
@@ -93,6 +95,7 @@ class _$AssignmentModelCopyWithImpl<$Res, $Val extends AssignmentModel>
     Object? subject = null,
     Object? description = freezed,
     Object? dueDate = null,
+    Object? hasDueDate = null,
     Object? status = null,
     Object? difficulty = null,
     Object? progress = null,
@@ -129,6 +132,10 @@ class _$AssignmentModelCopyWithImpl<$Res, $Val extends AssignmentModel>
           ? _value.dueDate
           : dueDate // ignore: cast_nullable_to_non_nullable
               as DateTime,
+      hasDueDate: null == hasDueDate
+          ? _value.hasDueDate
+          : hasDueDate // ignore: cast_nullable_to_non_nullable
+              as bool,
       status: null == status
           ? _value.status
           : status // ignore: cast_nullable_to_non_nullable
@@ -188,6 +195,7 @@ abstract class _$$AssignmentModelImplCopyWith<$Res>
       String subject,
       String? description,
       DateTime dueDate,
+      bool hasDueDate,
       AssignmentStatus status,
       int difficulty,
       double progress,
@@ -219,6 +227,7 @@ class __$$AssignmentModelImplCopyWithImpl<$Res>
     Object? subject = null,
     Object? description = freezed,
     Object? dueDate = null,
+    Object? hasDueDate = null,
     Object? status = null,
     Object? difficulty = null,
     Object? progress = null,
@@ -255,6 +264,10 @@ class __$$AssignmentModelImplCopyWithImpl<$Res>
           ? _value.dueDate
           : dueDate // ignore: cast_nullable_to_non_nullable
               as DateTime,
+      hasDueDate: null == hasDueDate
+          ? _value.hasDueDate
+          : hasDueDate // ignore: cast_nullable_to_non_nullable
+              as bool,
       status: null == status
           ? _value.status
           : status // ignore: cast_nullable_to_non_nullable
@@ -309,6 +322,7 @@ class _$AssignmentModelImpl extends _AssignmentModel {
       required this.subject,
       this.description,
       required this.dueDate,
+      this.hasDueDate = true,
       required this.status,
       this.difficulty = 1,
       this.progress = 0.0,
@@ -337,6 +351,9 @@ class _$AssignmentModelImpl extends _AssignmentModel {
   final String? description;
   @override
   final DateTime dueDate;
+  @override
+  @JsonKey()
+  final bool hasDueDate;
   @override
   final AssignmentStatus status;
   @override
@@ -369,7 +386,7 @@ class _$AssignmentModelImpl extends _AssignmentModel {
 
   @override
   String toString() {
-    return 'AssignmentModel(id: $id, userId: $userId, title: $title, subject: $subject, description: $description, dueDate: $dueDate, status: $status, difficulty: $difficulty, progress: $progress, createdAt: $createdAt, aiCompletionPercent: $aiCompletionPercent, aiMissingParts: $aiMissingParts, aiAdvice: $aiAdvice, aiAnalyzedAt: $aiAnalyzedAt, sourceId: $sourceId, sourceTeacher: $sourceTeacher)';
+    return 'AssignmentModel(id: $id, userId: $userId, title: $title, subject: $subject, description: $description, dueDate: $dueDate, hasDueDate: $hasDueDate, status: $status, difficulty: $difficulty, progress: $progress, createdAt: $createdAt, aiCompletionPercent: $aiCompletionPercent, aiMissingParts: $aiMissingParts, aiAdvice: $aiAdvice, aiAnalyzedAt: $aiAnalyzedAt, sourceId: $sourceId, sourceTeacher: $sourceTeacher)';
   }
 
   @override
@@ -384,6 +401,8 @@ class _$AssignmentModelImpl extends _AssignmentModel {
             (identical(other.description, description) ||
                 other.description == description) &&
             (identical(other.dueDate, dueDate) || other.dueDate == dueDate) &&
+            (identical(other.hasDueDate, hasDueDate) ||
+                other.hasDueDate == hasDueDate) &&
             (identical(other.status, status) || other.status == status) &&
             (identical(other.difficulty, difficulty) ||
                 other.difficulty == difficulty) &&
@@ -415,6 +434,7 @@ class _$AssignmentModelImpl extends _AssignmentModel {
       subject,
       description,
       dueDate,
+      hasDueDate,
       status,
       difficulty,
       progress,
@@ -451,6 +471,7 @@ abstract class _AssignmentModel extends AssignmentModel {
       required final String subject,
       final String? description,
       required final DateTime dueDate,
+      final bool hasDueDate,
       required final AssignmentStatus status,
       final int difficulty,
       final double progress,
@@ -478,6 +499,8 @@ abstract class _AssignmentModel extends AssignmentModel {
   String? get description;
   @override
   DateTime get dueDate;
+  @override
+  bool get hasDueDate;
   @override
   AssignmentStatus get status;
   @override

@@ -97,14 +97,27 @@ class GroupsRepository {
       await batch.commit();
     }
 
-    final others = group.memberIds.where((id) => id != uid).toList();
-    if (others.isEmpty) {
-      await _col.doc(group.id).delete();
-      return;
-    }
-    await _col.doc(group.id).update({
-      'memberIds': FieldValue.arrayRemove([uid]),
-      if (group.ownerId == uid) 'ownerId': others.first,
+    // Decided on the group as it is now, not on the caller's copy: with a
+    // stale copy the last-member branch could delete a group someone had
+    // just joined, or hand ownership to a member who had already left.
+    // UZ: Qaror chaqiruvchidagi nusxa emas, guruhning hozirgi holati bo'yicha qabul qilinadi:
+    // eskirgan nusxa bilan "oxirgi a'zo" tarmog'i hozirgina kimdir qo'shilgan guruhni
+    // o'chirib yuborishi yoki egalikni allaqachon chiqib ketgan a'zoga berishi mumkin edi.
+    final ref = _col.doc(group.id);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final data = snap.data() as Map<String, dynamic>?;
+      final members = ((data?['memberIds'] as List?) ?? const []).whereType<String>().toList();
+      if (!members.contains(uid)) return;
+      final others = members.where((id) => id != uid).toList();
+      if (others.isEmpty) {
+        tx.delete(ref);
+        return;
+      }
+      tx.update(ref, {
+        'memberIds': others,
+        if (data?['ownerId'] == uid) 'ownerId': others.first,
+      });
     });
   }
 }

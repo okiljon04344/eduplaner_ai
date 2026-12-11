@@ -1,13 +1,18 @@
 import { HttpsError } from 'firebase-functions/https';
+import { logger } from 'firebase-functions';
 import { xlsxToRows, parseTimetableRows, dayDocId } from './timetable_xlsx.js';
 import { slotsHash, diffDays, describeChange, buildClassMessage } from './diff.js';
 import { reconcileOverrides } from './overrides.js';
 import { groupByLang, pt, recipientOf } from './push_i18n.js';
+import { validateXlsxZip } from './timetable_import.js';
+import { loadSchool, staffRef } from './staff.js';
+import { filterOutOwnerUsers } from './owner.js';
 
 const BATCH_MAX = 450;
 const FEED_MAX = 30;
 const MULTICAST_MAX = 500;
 const CHANNEL_ID = 'eduplanner_reminders';
+const DEAD_TOKEN = 'messaging/registration-token-not-registered';
 
 export const domainOf = (email) => String(email ?? '').split('@')[1]?.toLowerCase() ?? '';
 
@@ -98,33 +103,49 @@ export function assertLinkAllowed({ callerEmail, callerVerified, tokenEmail, hd,
 // ponytail: scans all schools; query by admins array-contains if there are ever many.
 // UZ: ponytail: barcha maktablarni ko'rib chiqadi (scan); agar ko'p bo'lsa, admins array-contains orqali so'rov yuboring.
 export async function releaseSchoolAdmin(db, uid, deleteField) {
-  const schools = (await db.collection('schools').get()).docs
-    .filter((d) => (d.data().admins ?? []).includes(uid));
-  for (const doc of schools) {
+  let released = 0;
+  for (const doc of (await db.collection('schools').get()).docs) {
+    const admins = (await loadSchool(db, doc.id))?.admins ?? [];
+    if (!admins.includes(uid)) continue;
     const secretRef = db.collection('school_secrets').doc(doc.id);
     const mine = (await secretRef.get()).data()?.linkedBy === uid;
     if (mine) await secretRef.delete();
-    await doc.ref.set({
-      admins: doc.data().admins.filter((a) => a !== uid),
+    await staffRef(db, doc.id).set({
+      admins: admins.filter((a) => a !== uid),
       ...(mine ? {file: deleteField} : {}),
     }, {merge: true});
+    released++;
   }
-  return schools.length;
+  return released;
 }
 
 export async function sendAll(sendMulticast, recipients, message, route = '/timetable') {
   const build = typeof message === 'function' ? message : () => message;
+  const dead = new Set();
   for (const { lang, tokens } of groupByLang(recipients)) {
     const notification = build(lang);
     for (let i = 0; i < tokens.length; i += MULTICAST_MAX) {
-      await sendMulticast({
-        tokens: tokens.slice(i, i + MULTICAST_MAX),
+      const batch = tokens.slice(i, i + MULTICAST_MAX);
+      const res = await sendMulticast({
+        tokens: batch,
         notification,
         data: { route },
         android: { notification: { channelId: CHANNEL_ID } },
       });
+      (res?.responses ?? []).forEach((r, j) => {
+        if (r?.error?.code === DEAD_TOKEN) dead.add(batch[j]);
+      });
     }
   }
+  // FCM says these tokens no longer exist (app uninstalled, token rotated):
+  // clear them so every later push stops paying for them. A recipient
+  // carries `ref` (its users doc) when the caller wants this.
+  // UZ: FCM bu tokenlar endi mavjud emasligini aytdi (ilova o'chirilgan, token almashgan):
+  // keyingi har bir push ular uchun behuda ishlamasligi uchun tozalaymiz. Chaqiruvchi buni
+  // xohlasa, qabul qiluvchi `ref` (uning users hujjati) ni olib yuradi.
+  await Promise.all(recipients
+    .filter((r) => r.ref && dead.has(r.token))
+    .map((r) => r.ref.update({ fcmToken: null }).catch(() => {})));
 }
 
 /**
@@ -133,16 +154,29 @@ export async function sendAll(sendMulticast, recipients, message, route = '/time
  * UZ: [message] ni bitta sinf talabalariga yoki [course] null bo'lganda butun kursga push qiladi.
  * Tokenlar sonini qaytaradi.
  */
-export async function notifyClass(domain, grade, course, message, { db, sendMulticast }, route) {
-  let query = db.collection('users')
-    .where('schoolDomain', '==', domain)
-    .where('grade', '==', String(grade));
-  if (course != null) query = query.where('course', '==', course);
-  const snap = await query.get();
-  const recipients = snap.docs.map((d) => recipientOf(d.data())).filter((r) => r.token);
-  if (!recipients.length) return 0;
-  await sendAll(sendMulticast, recipients, message, route);
-  return recipients.length;
+//
+// Every caller has already written the notice / assignment / timetable when
+// it pushes. A push failure therefore must not fail the call: the teacher
+// would retry and publish everything twice. It is logged and counts as 0.
+// UZ: Har bir chaqiruvchi push qilganda e'lon / topshiriq / jadvalni allaqachon yozib bo'lgan.
+// Shuning uchun push xatosi chaqiruvni yiqitmasligi kerak: o'qituvchi qayta yuborib, hammasini
+// ikki marta e'lon qilardi. Xato log qilinadi va 0 deb hisoblanadi.
+export async function notifyClass(domain, grade, course, message, { db, sendMulticast, auth }, route) {
+  try {
+    let query = db.collection('users')
+      .where('schoolDomain', '==', domain)
+      .where('grade', '==', String(grade));
+    if (course != null) query = query.where('course', '==', course);
+    const snap = await query.get();
+    const docs = await filterOutOwnerUsers(snap.docs, { auth });
+    const recipients = docs.map((d) => ({ ...recipientOf(d.data()), ref: d.ref })).filter((r) => r.token);
+    if (!recipients.length) return 0;
+    await sendAll(sendMulticast, recipients, message, route);
+    return recipients.length;
+  } catch (err) {
+    logger.error('notifyClass failed', { domain, grade, course, message: String(err?.message ?? '').slice(0, 300) });
+    return 0;
+  }
 }
 
 /** Pushes one class's change summary to its students. Returns the token count. */
@@ -172,11 +206,11 @@ async function recordError(schoolRef, school, err, deps) {
 export async function syncSchool(domain, { force = false, notify = false }, deps) {
   const { db, google, now } = deps;
   const schoolRef = db.collection('schools').doc(domain);
-  const [secretSnap, schoolSnap] = await Promise.all([
+  const [secretSnap, loaded] = await Promise.all([
     db.collection('school_secrets').doc(domain).get(),
-    schoolRef.get(),
+    loadSchool(db, domain),
   ]);
-  const school = schoolSnap.data() ?? {};
+  const school = loaded ?? {};
 
   let meta;
   let parsed;
@@ -188,6 +222,7 @@ export async function syncSchool(domain, { force = false, notify = false }, deps
       return { status: 'skipped', weeks: 0, classes: 0, changes: 0, periods: 0 };
     }
     const buffer = await google.downloadXlsx(accessToken, meta);
+    validateXlsxZip(buffer);
     parsed = parseTimetableRows(await xlsxToRows(buffer), { fileName: meta.name });
   } catch (err) {
     return recordError(schoolRef, school, err, deps);
@@ -248,8 +283,10 @@ export async function syncSchool(domain, { force = false, notify = false }, deps
     periods: parsed.periods,
     grades: parsed.grades,
     courses: parsed.courses,
-    file: { name: meta.name, modifiedTime: meta.modifiedTime },
     sync: { status: 'ok', error: null, lastRunAt: now() },
+  }, { merge: true });
+  await staffRef(db, domain).set({
+    file: { name: meta.name, modifiedTime: meta.modifiedTime },
   }, { merge: true });
 
   if (notify) {
@@ -272,8 +309,8 @@ export async function syncSchool(domain, { force = false, notify = false }, deps
 export async function syncAllSchools(deps, run = (domain) => syncSchool(domain, { force: false, notify: true }, deps)) {
   const snap = await deps.db.collection('schools').get();
   for (const doc of snap.docs) {
-    if (!doc.data().file?.id) continue;
     try {
+      if (!(await loadSchool(deps.db, doc.id))?.file?.id) continue;
       await run(doc.id);
     } catch {
       // syncSchool records its own errors; anything else is skipped so the next school still runs.

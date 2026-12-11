@@ -103,6 +103,7 @@ let user = null;
 let pickedId = null;
 let atStart = false; // true while the error came from the code exchange
 let loginPending = false;
+let pickPending = false; // a sign-in event mid-pick must not re-enable the button
 
 const AUTH_ERRORS = {
   'auth/popup-closed-by-user': 'ログイン画面が閉じられました。',
@@ -124,7 +125,7 @@ function clearMsgs() {
 function render() {
   $('setup-notice').hidden = configured;
   $('btn-login').disabled = !configured || loginPending;
-  $('btn-pick').disabled = !configured || !user;
+  $('btn-pick').disabled = !configured || !user || pickPending;
   $('who').hidden = !user;
   if (user) $('who').textContent = user.email + ' でログイン中';
   $('step3').hidden = !pickedId;
@@ -190,8 +191,8 @@ function openPicker(token) {
 
 $('btn-pick').onclick = async () => {
   clearMsgs();
-  const btn = $('btn-pick');
-  btn.disabled = true;
+  pickPending = true;
+  render();
   atStart = true;
   try {
     if (typeof google === 'undefined' || !google.accounts || typeof gapi === 'undefined') {
@@ -208,6 +209,7 @@ $('btn-pick').onclick = async () => {
       if (!$('school-name').value) $('school-name').value = user.email.split('@')[1] || '';
     }
   } catch (e) { showError(e, atStart); }
+  pickPending = false;
   render();
 };
 
